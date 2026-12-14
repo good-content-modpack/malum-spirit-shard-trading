@@ -261,6 +261,7 @@ dependencies {
     // Dev/native runtime only, not a production Commerce dependency or bundled artifact.
     runtimeOnly(fg.deobf("curse.maven:jeed-532286:8761410"))
     runtimeOnly(fg.deobf("curse.maven:jei-238222:9882487"))
+    runtimeOnly(fg.deobf("curse.maven:mezzconfig-1689768:10160437"))
     runtimeOnly(fg.deobf("curse.maven:rats-323596:5904296"))
     runtimeOnly(fg.deobf("curse.maven:citadel-331936:7476570"))
     testImplementation("org.junit.jupiter:junit-jupiter:5.10.2")
