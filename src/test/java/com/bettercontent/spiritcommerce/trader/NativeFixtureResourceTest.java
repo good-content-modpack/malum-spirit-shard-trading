@@ -67,9 +67,9 @@ final class NativeFixtureResourceTest {
         String build = Files.readString(Path.of("build.gradle.kts"));
         assertTrue(build.contains("runtimeOnly(fg.deobf(\"curse.maven:jeed-532286:8761410\"))"));
         String jeiPin = Files.readString(Path.of("../../better-content-modpack/mods/jei.pw.toml"));
-        assertTrue(jeiPin.contains("file-id = 9394360") && jeiPin.contains("project-id = 238222")
-                && jeiPin.contains("1ae408badfe8b57417f465a06fc4d03215dba993"));
-        assertTrue(build.contains("runtimeOnly(fg.deobf(\"curse.maven:jei-238222:9394360\"))"));
+        assertTrue(jeiPin.contains("file-id = 9882487") && jeiPin.contains("project-id = 238222")
+                && jeiPin.contains("b937806f542099faf1b8df9b88ab425158a55183"));
+        assertTrue(build.contains("runtimeOnly(fg.deobf(\"curse.maven:jei-238222:9882487\"))"));
     }
 
     @Test
