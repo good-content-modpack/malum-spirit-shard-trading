@@ -1,6 +1,9 @@
 package com.bettercontent.spiritcommerce;
 
+import com.bettercontent.spiritcommerce.api.RenewableAcquisitionPolicy;
 import com.bettercontent.spiritcommerce.config.EconomyConfig;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraftforge.registries.ForgeRegistries;
 import com.bettercontent.spiritcommerce.registry.CurrencyItems;
 import com.bettercontent.spiritcommerce.spirit.SpiritAcquisition;
 import com.bettercontent.spiritcommerce.spirit.SpiritPouchAccess;
@@ -34,6 +37,9 @@ public final class BetterSpiritCommerce {
         TraderCampRegistries.register(modBus);
         EconomySpiritTypes.initialize();
         CurrencyItems.register(modBus);
+        // Filter custom listings, saved NPC offers and final debits through the same policy.
+        RenewableAcquisitionPolicy.register(new ResourceLocation(MOD_ID, "meteor_progression"), stack ->
+                MeteorTradePolicy.allows(String.valueOf(ForgeRegistries.ITEMS.getKey(stack.getItem()))));
         MinecraftForge.EVENT_BUS.register(WanderingTraderVisits.class);
         MinecraftForge.EVENT_BUS.register(WanderingTraderCatalogue.class);
         MinecraftForge.EVENT_BUS.register(VillagerCatalogue.class);

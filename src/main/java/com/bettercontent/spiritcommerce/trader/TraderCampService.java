@@ -1,5 +1,6 @@
 package com.bettercontent.spiritcommerce.trader;
 
+import com.bettercontent.spiritcommerce.mixin.UseItemGoalAccessor;
 import java.util.List;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
@@ -9,6 +10,8 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.ai.goal.RandomStrollGoal;
 import net.minecraft.world.entity.ai.goal.WrappedGoal;
 import net.minecraft.world.entity.npc.WanderingTrader;
+import net.minecraft.world.item.alchemy.PotionUtils;
+import net.minecraft.world.item.alchemy.Potions;
 import net.minecraft.world.item.trading.MerchantOffer;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
@@ -143,6 +146,9 @@ public final class TraderCampService {
     @SubscribeEvent
     public static void onTraderJoin(final EntityJoinLevelEvent event) {
         if (event.getEntity() instanceof WanderingTrader trader && !event.getLevel().isClientSide()) {
+            // Keep the daylight milk goal so traders already invisible in a save can recover.
+            trader.goalSelector.removeAllGoals(goal -> goal instanceof UseItemGoalAccessor use
+                    && PotionUtils.getPotion(use.betterSpiritCommerce$getItem()) == Potions.INVISIBILITY);
             restoreOnJoin(trader);
             if (trader.isRemoved()) event.setCanceled(true);
         }
