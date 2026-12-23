@@ -1,4 +1,4 @@
-# Better Spirit Commerce — playtest qualification inventory
+# Malum: Spirit Shard Trading — playtest qualification inventory
 
 **Status (source inspection, 2026-11-17 UTC): not a qualification receipt.** This is an inventory of the source checkout at that checkpoint after the resident-society extraction, not evidence that its bytes match any packaged JAR. No test, build, native server, client, package or world was run for this document. The friends' shared Lineage playtest has not begun. Preserve a world backup and bind every eventual claim to an exact source revision, provider set, produced JAR and pack pair; do not substitute source inspection or an earlier Smoke for that proof.
 
