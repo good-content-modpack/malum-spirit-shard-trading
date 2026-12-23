@@ -43,7 +43,7 @@ public final class EconomyPolicy {
             validate(document);
             return document;
         } catch (Exception exception) {
-            throw new IllegalStateException("Could not load Better Content spirit economy policy", exception);
+            throw new IllegalStateException("Could not load Good Content spirit economy policy", exception);
         }
     }
 

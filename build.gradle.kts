@@ -152,7 +152,7 @@ val dimensionDrinkJar = if (providerDirectory == null) {
     file(providerDirectory).resolve("better-dimension-fonts-1.0.0.jar")
 }
 require(dimensionDrinkJar.isFile) {
-    "Missing Better Content provider better-dimension-fonts-1.0.0.jar at $dimensionDrinkJar; prepare BC_CUSTOM_MOD_JAR_DIR or build better-dimension-fonts first"
+    "Missing Good Content provider better-dimension-fonts-1.0.0.jar at $dimensionDrinkJar; prepare BC_CUSTOM_MOD_JAR_DIR or build better-dimension-fonts first"
 }
 val betterContentFixesJar = if (providerDirectory == null) {
     file("../better-compat-fixes/build/libs/better-compat-fixes-0.1.9.jar")
@@ -160,7 +160,7 @@ val betterContentFixesJar = if (providerDirectory == null) {
     file(providerDirectory).resolve("better-compat-fixes-0.1.9.jar")
 }
 require(betterContentFixesJar.isFile) {
-    "Missing Better Content provider better-compat-fixes-0.1.9.jar at $betterContentFixesJar; prepare BC_CUSTOM_MOD_JAR_DIR or build better-compat-fixes first"
+    "Missing Good Content provider better-compat-fixes-0.1.9.jar at $betterContentFixesJar; prepare BC_CUSTOM_MOD_JAR_DIR or build better-compat-fixes first"
 }
 val notificationsJar = if (providerDirectory == null) {
     file("../better-gameplay-notices/build/libs/better-gameplay-notices-1.0.1.jar")
@@ -168,7 +168,7 @@ val notificationsJar = if (providerDirectory == null) {
     file(providerDirectory).resolve("better-gameplay-notices-1.0.1.jar")
 }
 require(notificationsJar.isFile) {
-    "Missing Better Content provider better-gameplay-notices-1.0.1.jar at $notificationsJar"
+    "Missing Good Content provider better-gameplay-notices-1.0.1.jar at $notificationsJar"
 }
 // Resolve sibling reobfuscated mods through ForgeGradle so the GameTest dev
 // runtime remaps them into the same names as its Minecraft classes.
