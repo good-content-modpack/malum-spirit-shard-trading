@@ -18,4 +18,4 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "better-spirit-commerce"
+rootProject.name = "malum-spirit-shard-trading"

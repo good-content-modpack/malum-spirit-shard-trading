@@ -1,0 +1,11 @@
+{
+  "type": "minecraft:block",
+  "pools": [
+    {
+      "rolls": 1,
+      "entries": [
+        {"type": "minecraft:item", "name": "spirit_shard_trading:trader_camp_post"}
+      ]
+    }
+  ]
+}

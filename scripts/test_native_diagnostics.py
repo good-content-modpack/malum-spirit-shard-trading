@@ -76,7 +76,7 @@ class NativeDiagnosticsTest(unittest.TestCase):
         lines = []
         for target, (_, mixin, _) in d.TARGETS.items():
             lines += [record(f'Error loading class: {target.replace(".", "/")} (java.lang.ClassNotFoundException: {target})'),
-                      record(f'@Mixin target {target} was not found better_compat_fixes.mixins.json:{mixin}')]
+                      record(f'@Mixin target {target} was not found cross_mod_fixes.mixins.json:{mixin}')]
         for name, digest in d.LANGUAGES.items():
             lines.append(record(f'Mod file {d.module_file(name, digest)} is missing mods.toml file',
                                 'net.minecraftforge.fml.loading.moddiscovery.ModFileParser/LOADING'))
@@ -266,18 +266,18 @@ class CompatDescriptorContractTest(unittest.TestCase):
         self.targets = {f'native.Target{index}': ('optional_mod', mixin, hashlib.sha256(payload).hexdigest())
                         for index, (mixin, payload) in enumerate(self.payloads.items())}
         self.config = {'required': False, 'minVersion': '0.8',
-                       'package': 'com.bettercontent.bettercompatfixes.mixin',
-                       'plugin': 'com.bettercontent.bettercompatfixes.compat.plugin.BetterContentMixinPlugin',
+                       'package': 'com.goodcontent.crossmodfixes.mixin',
+                       'plugin': 'com.goodcontent.crossmodfixes.compat.plugin.BetterContentMixinPlugin',
                        'compatibilityLevel': 'JAVA_17', 'injectors': {'defaultRequire': 0},
                        'mixins': ['fixture.Common'], 'client': ['fixture.Client'], 'server': []}
 
     def validate(self, config, *, payloads=None, omit=()):
         archive = io.BytesIO()
         with zipfile.ZipFile(archive, 'w') as jar:
-            jar.writestr('better_compat_fixes.mixins.json', json.dumps(config, sort_keys=True, indent=3))
+            jar.writestr('cross_mod_fixes.mixins.json', json.dumps(config, sort_keys=True, indent=3))
             for mixin, data in (self.payloads if payloads is None else payloads).items():
                 if mixin not in omit:
-                    jar.writestr('com/bettercontent/bettercompatfixes/mixin/' + mixin.replace('.', '/') + '.class', data)
+                    jar.writestr('com/goodcontent/crossmodfixes/mixin/' + mixin.replace('.', '/') + '.class', data)
         archive.seek(0)
         with zipfile.ZipFile(archive) as jar:
             d.validate_compat_inputs(jar, self.targets, client_targets={'fixture.Client'})
@@ -291,20 +291,20 @@ class CompatDescriptorContractTest(unittest.TestCase):
     def test_required_package_plugin_mapping_and_loader_policy_drift_fail(self):
         for key, value in [('required', True), ('required', 0), ('package', 'other.mixin'),
                            ('plugin', 'other.Plugin'), ('plugin', None),
-                           ('plugin', 'com.bettercontent.bettercompatfixes.mixin.BetterContentMixinPlugin'),
-                           ('plugin', 'com.bettercontent.bettercompatfixes.compat.plugin.TreasureUrnMixinPlugin'),
-                           ('plugin', 'com.bettercontent.bettercompatfixes.compat.plugin.Oc2rMixinPlugin'),
+                           ('plugin', 'com.goodcontent.crossmodfixes.mixin.BetterContentMixinPlugin'),
+                           ('plugin', 'com.goodcontent.crossmodfixes.compat.plugin.TreasureUrnMixinPlugin'),
+                           ('plugin', 'com.goodcontent.crossmodfixes.compat.plugin.Oc2rMixinPlugin'),
                            ('compatibilityLevel', 'JAVA_21'),
                            ('minVersion', '0.9'), ('refmap', 'other.refmap.json'),
                            ('injectors', {'defaultRequire': 1}), ('injectors', {'defaultRequire': False})]:
             changed = dict(self.config, **{key: value})
-            with self.subTest(key=key, value=value), self.assertRaisesRegex(ValueError, 'better_compat_fixes.mixins.json'):
+            with self.subTest(key=key, value=value), self.assertRaisesRegex(ValueError, 'cross_mod_fixes.mixins.json'):
                 self.validate(changed)
 
     def test_missing_plugin_identity_fails(self):
         changed = dict(self.config)
         del changed['plugin']
-        with self.assertRaisesRegex(ValueError, 'better_compat_fixes.mixins.json.*plugin'):
+        with self.assertRaisesRegex(ValueError, 'cross_mod_fixes.mixins.json.*plugin'):
             self.validate(changed)
 
     def test_relevant_missing_duplicate_or_wrong_side_mapping_fails(self):
@@ -314,7 +314,7 @@ class CompatDescriptorContractTest(unittest.TestCase):
                        dict(self.config, mixins=[], server=['fixture.Common']),
                        dict(self.config, mixins=['fixture.Client'], client=['fixture.Common']),
                        dict(self.config, client='fixture.Client')]:
-            with self.subTest(config=config), self.assertRaisesRegex(ValueError, 'better_compat_fixes.mixins.json'):
+            with self.subTest(config=config), self.assertRaisesRegex(ValueError, 'cross_mod_fixes.mixins.json'):
                 self.validate(config)
 
     def test_relevant_class_bytes_and_missing_archive_entries_fail_with_context(self):

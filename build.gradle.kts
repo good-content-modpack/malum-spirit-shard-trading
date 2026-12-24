@@ -12,7 +12,7 @@ plugins {
     id("org.spongepowered.mixin") version "0.7.38"
 }
 
-group = "com.bettercontent"
+group = "com.goodcontent"
 version = property("mod_version") as String
 base {
     archivesName.set(property("artifact_name") as String)
@@ -43,16 +43,16 @@ val nativeFixture by sourceSets.creating {
 }
 val malumAdvancementFixes = listOf("impetus_creation_zinc", "node_focusing_zinc",
     "zinc_from_node_smelting", "zinc_from_node_blasting")
-val authoredMalumFixRoot = file("../../better-content-modpack/kubejs/data/malum/advancements/recipes")
+val authoredMalumFixRoot = file("../../good-content-modpack/kubejs/data/malum/advancements/recipes")
 
 tasks.named<ProcessResources>(nativeFixture.processResourcesTaskName) {
     dependsOn(tasks.named("compileJava"))
-    from(layout.buildDirectory.file("tmp/compileJava/better_spirit_commerce.refmap.json"))
+    from(layout.buildDirectory.file("tmp/compileJava/spirit_shard_trading.refmap.json"))
     from(authoredMalumFixRoot) {
         include(malumAdvancementFixes.map { "$it.json" })
         into("data/malum/advancements/recipes")
     }
-    from(file("../../better-content-modpack/kubejs/data/malum/recipes/create/crushing/crush_rare_earths.json")) {
+    from(file("../../good-content-modpack/kubejs/data/malum/recipes/create/crushing/crush_rare_earths.json")) {
         into("data/malum/recipes/create/crushing")
     }
     doLast {
@@ -102,13 +102,13 @@ minecraft {
         create("visualServer") {
             parent(baseServer)
             workingDirectory(project.file("run-visual-server"))
-            mods { create("better_spirit_commerce_visual_harness") { source(visualHarness) } }
+            mods { create("spirit_shard_trading_visual_harness") { source(visualHarness) } }
         }
         create("visualClient") {
             parent(baseClient)
             workingDirectory(project.file("run-visual-client"))
             args("--quickPlayMultiplayer", "127.0.0.1:25565", "--width", "1600", "--height", "900")
-            mods { create("better_spirit_commerce_visual_harness") { source(visualHarness) } }
+            mods { create("spirit_shard_trading_visual_harness") { source(visualHarness) } }
         }
     }
 }
@@ -147,28 +147,28 @@ require(celestialEventsJar.isFile) {
     "Missing optional compile provider better-celestial-events-0.1.0.jar at $celestialEventsJar"
 }
 val dimensionDrinkJar = if (providerDirectory == null) {
-    file("../better-dimension-fonts/build/libs/better-dimension-fonts-1.0.0.jar")
+    file("../timed-dimensional-expeditions/build/libs/timed-dimensional-expeditions-1.0.0.jar")
 } else {
-    file(providerDirectory).resolve("better-dimension-fonts-1.0.0.jar")
+    file(providerDirectory).resolve("timed-dimensional-expeditions-1.0.0.jar")
 }
 require(dimensionDrinkJar.isFile) {
-    "Missing Good Content provider better-dimension-fonts-1.0.0.jar at $dimensionDrinkJar; prepare BC_CUSTOM_MOD_JAR_DIR or build better-dimension-fonts first"
+    "Missing Good Content provider timed-dimensional-expeditions-1.0.0.jar at $dimensionDrinkJar; prepare BC_CUSTOM_MOD_JAR_DIR or build timed-dimensional-expeditions first"
 }
 val betterContentFixesJar = if (providerDirectory == null) {
-    file("../better-compat-fixes/build/libs/better-compat-fixes-0.1.9.jar")
+    file("../cross-mod-fixes-and-tweaks/build/libs/cross-mod-fixes-and-tweaks-0.1.9.jar")
 } else {
-    file(providerDirectory).resolve("better-compat-fixes-0.1.9.jar")
+    file(providerDirectory).resolve("cross-mod-fixes-and-tweaks-0.1.9.jar")
 }
 require(betterContentFixesJar.isFile) {
-    "Missing Good Content provider better-compat-fixes-0.1.9.jar at $betterContentFixesJar; prepare BC_CUSTOM_MOD_JAR_DIR or build better-compat-fixes first"
+    "Missing Good Content provider cross-mod-fixes-and-tweaks-0.1.9.jar at $betterContentFixesJar; prepare BC_CUSTOM_MOD_JAR_DIR or build cross-mod-fixes-and-tweaks first"
 }
 val notificationsJar = if (providerDirectory == null) {
-    file("../better-gameplay-notices/build/libs/better-gameplay-notices-1.0.1.jar")
+    file("../hud-notification-library/build/libs/hud-notification-library-1.0.1.jar")
 } else {
-    file(providerDirectory).resolve("better-gameplay-notices-1.0.1.jar")
+    file(providerDirectory).resolve("hud-notification-library-1.0.1.jar")
 }
 require(notificationsJar.isFile) {
-    "Missing Good Content provider better-gameplay-notices-1.0.1.jar at $notificationsJar"
+    "Missing Good Content provider hud-notification-library-1.0.1.jar at $notificationsJar"
 }
 // Resolve sibling reobfuscated mods through ForgeGradle so the GameTest dev
 // runtime remaps them into the same names as its Minecraft classes.
@@ -192,10 +192,10 @@ fun org.gradle.api.artifacts.dsl.RepositoryHandler.localProviderRepository(
 }
 // END local provider routing
 repositories {
-    localProviderRepository("celestialEventsLocal", "bettercontent.local.celestial", celestialEventsJar)
-    localProviderRepository("dimensionDrinkLocal", "bettercontent.local.dimensiondrink", dimensionDrinkJar)
-    localProviderRepository("betterContentFixesLocal", "bettercontent.local.fixes", betterContentFixesJar)
-    localProviderRepository("betterContentNotificationsLocal", "bettercontent.local.notifications", notificationsJar)
+    localProviderRepository("celestialEventsLocal", "goodcontent.local.celestial", celestialEventsJar)
+    localProviderRepository("dimensionDrinkLocal", "goodcontent.local.dimensiondrink", dimensionDrinkJar)
+    localProviderRepository("betterContentFixesLocal", "goodcontent.local.fixes", betterContentFixesJar)
+    localProviderRepository("betterContentNotificationsLocal", "goodcontent.local.notifications", notificationsJar)
 }
 
 dependencies {
@@ -209,18 +209,18 @@ dependencies {
     implementation(jarJar("io.github.llamalad7:mixinextras-forge:[0.5.0,0.6.0)")!!)
     implementation(jarJar("net.java.dev.jna:jna:[5.14.0,5.14.0]")!!)
     implementation(jarJar("net.java.dev.jna:jna-platform:[5.14.0,5.14.0]")!!)
-    compileOnly(fg.deobf("bettercontent.local.celestial:better-celestial-events:0.1.0"))
+    compileOnly(fg.deobf("goodcontent.local.celestial:better-celestial-events:0.1.0"))
     // Default native gate proves the optional provider can be absent. Opt in for the present profile.
     if (providers.gradleProperty("celestialRuntime").orNull == "true") {
-        runtimeOnly(fg.deobf("bettercontent.local.celestial:better-celestial-events:0.1.0"))
+        runtimeOnly(fg.deobf("goodcontent.local.celestial:better-celestial-events:0.1.0"))
     }
-    compileOnly(fg.deobf("bettercontent.local.dimensiondrink:better-dimension-fonts:1.0.0"))
+    compileOnly(fg.deobf("goodcontent.local.dimensiondrink:timed-dimensional-expeditions:1.0.0"))
     // ForgeGradle's GameTest launch uses the main runtime classpath. Keep the
     // provider mod available there as well as at compile time.
-    runtimeOnly(fg.deobf("bettercontent.local.dimensiondrink:better-dimension-fonts:1.0.0"))
+    runtimeOnly(fg.deobf("goodcontent.local.dimensiondrink:timed-dimensional-expeditions:1.0.0"))
     // Flat file dependencies do not carry Forge mod dependencies transitively.
-    runtimeOnly(fg.deobf("bettercontent.local.fixes:better-compat-fixes:0.1.9"))
-    runtimeOnly(fg.deobf("bettercontent.local.notifications:better-gameplay-notices:1.0.1"))
+    runtimeOnly(fg.deobf("goodcontent.local.fixes:cross-mod-fixes-and-tweaks:0.1.9"))
+    runtimeOnly(fg.deobf("goodcontent.local.notifications:hud-notification-library:1.0.1"))
     runtimeOnly(fg.deobf("curse.maven:kotlin-for-forge-351264:9695363"))
     compileOnly(fg.deobf("curse.maven:hyle-609850:7736352"))
     compileOnly(fg.deobf("curse.maven:thirst-was-taken-679270:6660408"))
@@ -284,7 +284,7 @@ val stageRuntimeJar by tasks.registering(Copy::class) {
     doLast {
         val staged = layout.buildDirectory.file("libs/${base.archivesName.get()}-$version.jar").get().asFile
         ZipFile(staged).use { zip ->
-            check(zip.getEntry("better_spirit_commerce.refmap.json") != null) {
+            check(zip.getEntry("spirit_shard_trading.refmap.json") != null) {
                 "staged Spirit Commerce JAR lacks its production mixin refmap: $staged"
             }
         }
@@ -292,7 +292,7 @@ val stageRuntimeJar by tasks.registering(Copy::class) {
         val profileOnly = zipTree(runtime).matching {
             include(malumAdvancementFixes.map { "data/malum/advancements/recipes/$it.json" })
             include("data/malum/recipes/create/crushing/crush_rare_earths.json")
-            include("com/bettercontent/spiritcommerce/nativefixture/**")
+            include("com/goodcontent/spiritshardtrading/nativefixture/**")
         }
         check(profileOnly.isEmpty) { "Native-only pack fixes leaked into the production Commerce JAR" }
     }
@@ -420,7 +420,7 @@ val prepareNativeRuntime by tasks.registering {
     dependsOn(resetGameTestMods, tasks.named("compileJava"), tasks.named("processResources"),
         tasks.named(nativeFixture.processResourcesTaskName))
     doLast {
-        check(layout.buildDirectory.file("resources/nativeFixture/better_spirit_commerce.refmap.json").get().asFile.isFile) {
+        check(layout.buildDirectory.file("resources/nativeFixture/spirit_shard_trading.refmap.json").get().asFile.isFile) {
             "Native dev classpath is missing its generated mixin refmap"
         }
         provisionNativeProperties(nativeGameTestDirectory.get().asFile)
@@ -450,6 +450,6 @@ tasks.processResources {
 }
 
 mixin {
-    add(sourceSets.main.get(), "better_spirit_commerce.refmap.json")
-    config("better_spirit_commerce.mixins.json")
+    add(sourceSets.main.get(), "spirit_shard_trading.refmap.json")
+    config("spirit_shard_trading.mixins.json")
 }

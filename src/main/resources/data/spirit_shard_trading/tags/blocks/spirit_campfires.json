@@ -1,0 +1,10 @@
+{
+  "replace": false,
+  "values": [
+    "spirit_shard_trading:power_campfire",
+    "spirit_shard_trading:motion_campfire",
+    "spirit_shard_trading:endurance_campfire",
+    "spirit_shard_trading:renewal_campfire",
+    "spirit_shard_trading:control_campfire"
+  ]
+}

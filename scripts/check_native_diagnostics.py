@@ -29,10 +29,10 @@ TARGETS = {
     'slimeknights.tconstruct.tables.menu.PartBuilderContainerMenu$PatternSlot': ('tconstruct', 'tconstruct.PartBuilderPatternSlotPlacementMixin', 'e9e0006c03c87c0ae29372640b3e58bb06f169fac7269e5a750d333383226f27'),
     'com.ferreusveritas.dynamictrees.compat.season.NormalSeasonManager': ('dynamictrees', 'dynamictrees.NormalSeasonManagerMixin', '5805ee0fe52f752c26c2ec48e9a1f0828d837fe706daa0d08241050e7dc36f13'),
 }
-STARTUP_LOGGER = 'better_spirit_commerce.native_startup/'
+STARTUP_LOGGER = 'spirit_shard_trading.native_startup/'
 STARTUP_MARKER = re.compile(r'SPIRIT_NATIVE_STARTUP_BOUNDARY nonce=([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}) phase=(START_1|END_1|START_2)')
 STARTUP_PHASES = ('START_1', 'END_1', 'START_2')
-TIMING_LOGGER = 'better_spirit_commerce.native_timing/'
+TIMING_LOGGER = 'spirit_shard_trading.native_timing/'
 TIMING = re.compile(r'SPIRIT_NATIVE_TICK_TIMING nonce=([0-9a-f-]{36}) index=([1-3]) phase=(START|END) tick_count=(0|[1-9][0-9]*) mono_ns=(0|[1-9][0-9]*) mono_ms=(0|[1-9][0-9]*) sample_end_ns=(0|[1-9][0-9]*) next_tick_ms=(0|[1-9][0-9]*)')
 TIMING_PHASES = tuple((index, phase) for index in range(1, 4) for phase in ('START', 'END'))
 LAG = re.compile(r"Can't keep up! Is the server overloaded\? Running ([1-9][0-9]*)ms or ([1-9][0-9]*) ticks behind")
@@ -70,7 +70,7 @@ def validate_compat_inputs(jar, targets=None, client_targets=()):
     Side placement, package and loader policy must still match the inspected source.
     """
     targets = TARGETS if targets is None else targets
-    name = 'better_compat_fixes.mixins.json'
+    name = 'cross_mod_fixes.mixins.json'
     context = f'{jar.filename or "<in-memory archive>"}!/{name}'
     try:
         config = json.loads(read_entry(jar, name))
@@ -79,9 +79,9 @@ def validate_compat_inputs(jar, targets=None, client_targets=()):
     if not isinstance(config, dict):
         raise ValueError(f'{context}: descriptor must be an object')
     expected_fields = {'required': False, 'minVersion': '0.8',
-                       'package': 'com.bettercontent.bettercompatfixes.mixin',
+                       'package': 'com.goodcontent.crossmodfixes.mixin',
                        # Producer plugin is outside the reserved Mixin namespace.
-                       'plugin': 'com.bettercontent.bettercompatfixes.compat.plugin.BetterContentMixinPlugin',
+                       'plugin': 'com.goodcontent.crossmodfixes.compat.plugin.BetterContentMixinPlugin',
                        'compatibilityLevel': 'JAVA_17'}
     for key, expected in expected_fields.items():
         if config.get(key) != expected or (key == 'required' and config[key] is not False):
@@ -125,8 +125,8 @@ def validate_inputs():
     with zipfile.ZipFile(loader) as jar:
         if b'is missing mods.toml file' not in jar.read('net/minecraftforge/fml/loading/moddiscovery/ModFileParser.class'):
             raise ValueError('Native metadata diagnostic changed')
-    provider = Path(os.environ.get('BC_CUSTOM_MOD_JAR_DIR', str(ROOT.parent / 'better-compat-fixes/build/libs')))
-    with zipfile.ZipFile(provider / 'better-compat-fixes-0.1.9.jar') as jar:
+    provider = Path(os.environ.get('BC_CUSTOM_MOD_JAR_DIR', str(ROOT.parent / 'cross-mod-fixes-and-tweaks/build/libs')))
+    with zipfile.ZipFile(provider / 'cross-mod-fixes-and-tweaks-0.1.9.jar') as jar:
         validate_compat_inputs(jar)
     celestial = Path(os.environ['BC_CUSTOM_MOD_JAR_DIR']) / 'better-celestial-events-0.1.0.jar' if 'BC_CUSTOM_MOD_JAR_DIR' in os.environ else ROOT.parent / 'better-celestial-events/build/libs/better-celestial-events-0.1.0.jar'
     with zipfile.ZipFile(celestial) as jar:
@@ -157,7 +157,7 @@ def classify(thread, logger, message, metadata, config_context):
             if mod in metadata['mods']:
                 continue
             missing = f'Error loading class: {target.replace(".", "/")} (java.lang.ClassNotFoundException: {target})'
-            target_line = f'@Mixin target {target} was not found better_compat_fixes.mixins.json:{mixin}'
+            target_line = f'@Mixin target {target} was not found cross_mod_fixes.mixins.json:{mixin}'
             if message in (missing, target_line):
                 return 'absent-optional-native-target', config_context
         if ('better_celestial_events' in metadata['mods'] and 'sleepingoverhaul' not in metadata['mods']
@@ -345,7 +345,7 @@ def _inspect_evidence(lines, metadata, diagnostics=None):
             if failure not in failures:
                 failures.append(failure)
     diagnostics.update({
-        'schema': 'better_spirit_commerce.native_diagnostics.v1',
+        'schema': 'spirit_shard_trading.native_diagnostics.v1',
         'nonce': nonce, 'startup_boundary_valid': boundary_valid, 'startup_markers': markers,
         'performance_diagnostics': notices, 'tick_timing_valid': timing_valid, 'tick_timing': timing, 'classified_counts': dict(counts),
         'failures': [{'source_line': number, 'record': line} for number, line in failures],
@@ -467,7 +467,7 @@ def inspect(lines, metadata, diagnostics=None):
 
 def main(log):
     run = log.parent.parent
-    diagnostics = {'schema': 'better_spirit_commerce.native_diagnostics.v1',
+    diagnostics = {'schema': 'spirit_shard_trading.native_diagnostics.v1',
                    'source_log': str(log.resolve()), 'passed': False,
                    'performance_diagnostics': []}
     try:

@@ -23,7 +23,7 @@ class LocalProviderRoutingTest(unittest.TestCase):
         self.assertNotIn("maven.llamalad7.mixinextras.org", source)
         groups = ["celestial", "dimensiondrink", "fixes", "notifications"]
         for group in groups:
-            self.assertIn(f'"bettercontent.local.{group}"', source)
+            self.assertIn(f'"goodcontent.local.{group}"', source)
         token = uuid.uuid4().hex
         fixture = ROOT / "build/provider-routing-tests" / token
         fixture.mkdir(parents=True)
@@ -55,22 +55,22 @@ class LocalProviderRoutingTest(unittest.TestCase):
                 archive.writestr("fixture.txt", group)
             # A local Maven stand-in for ForgeGradle's synthetic deobfuscation
             # repository must remain eligible for *_mapped_* coordinates.
-            mapped = fixture / "mapped" / f"bettercontent/local/{group}" / artifact / "1.0_mapped_fixture"
+            mapped = fixture / "mapped" / f"goodcontent/local/{group}" / artifact / "1.0_mapped_fixture"
             mapped.mkdir(parents=True)
             mapped_jar = mapped / f"{artifact}-1.0_mapped_fixture.jar"
             mapped_jar.write_bytes(jar.read_bytes())
             (mapped / f"{artifact}-1.0_mapped_fixture.pom").write_text(
-                f'<project><modelVersion>4.0.0</modelVersion><groupId>bettercontent.local.{group}</groupId>'
+                f'<project><modelVersion>4.0.0</modelVersion><groupId>goodcontent.local.{group}</groupId>'
                 f'<artifactId>{artifact}</artifactId><version>1.0_mapped_fixture</version></project>')
-            calls.append(f'localProviderRepository("{group}", "bettercontent.local.{group}", file({json.dumps(str(jar))}))')
+            calls.append(f'localProviderRepository("{group}", "goodcontent.local.{group}", file({json.dumps(str(jar))}))')
             declarations.append(f'val bound{index} = configurations.create("bound{index}")\n'
-                                f'dependencies.add(bound{index}.name, "bettercontent.local.{group}:{artifact}:1.0")\n'
+                                f'dependencies.add(bound{index}.name, "goodcontent.local.{group}:{artifact}:1.0")\n'
                                 f'val missing{index} = configurations.create("missing{index}")\n'
-                                f'dependencies.add(missing{index}.name, "bettercontent.local.{group}:absent:1.0")\n'
+                                f'dependencies.add(missing{index}.name, "goodcontent.local.{group}:absent:1.0")\n'
                                 f'val mapped{index} = configurations.create("mapped{index}")\n'
-                                f'dependencies.add(mapped{index}.name, "bettercontent.local.{group}:{artifact}:1.0_mapped_fixture")\n'
+                                f'dependencies.add(mapped{index}.name, "goodcontent.local.{group}:{artifact}:1.0_mapped_fixture")\n'
                                 f'val missingMapped{index} = configurations.create("missingMapped{index}")\n'
-                                f'dependencies.add(missingMapped{index}.name, "bettercontent.local.{group}:absent:1.0_mapped_fixture")')
+                                f'dependencies.add(missingMapped{index}.name, "goodcontent.local.{group}:absent:1.0_mapped_fixture")')
             checks.append(f'check(bound{index}.singleFile.canonicalFile == file({json.dumps(str(jar))}).canonicalFile)\n'
                           f'check(runCatching {{ missing{index}.resolve() }}.isFailure)\n'
                           f'check(mapped{index}.singleFile.canonicalFile == file({json.dumps(str(mapped_jar))}).canonicalFile)\n'
