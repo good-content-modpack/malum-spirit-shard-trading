@@ -12,9 +12,22 @@ import java.util.Random;
 import java.util.UUID;
 import java.util.function.Predicate;
 
-/** Uniform sampling within authored buckets, stable from the trader's natively saved UUID. */
+/** UUID-stable bucket sampling with companion offers, independent of customers and advertising. */
 public final class WanderingOfferSelector {
     private WanderingOfferSelector() {}
+
+    static List<String> companions(String item) {
+        return switch (item) {
+            case "create:millstone" -> List.of("create:hand_crank", "create:cogwheel");
+            case "create:mechanical_pump" -> List.of("create:fluid_pipe");
+            case "create:copper_backtank" -> List.of("create:copper_diving_helmet");
+            case "sophisticatedstorage:stack_upgrade_tier_1" -> List.of("sophisticatedstorage:barrel");
+            case "exposure:camera" -> List.of("exposure:black_and_white_film");
+            case "create:display_link" -> List.of("create:display_board");
+            case "farmersdelight:rich_soil" -> List.of("minecraft:bone_meal");
+            default -> List.of();
+        };
+    }
 
     public static List<Row> select(final List<Row> pool, final UUID traderId,
                                     final Predicate<Row> available) {
@@ -50,6 +63,21 @@ public final class WanderingOfferSelector {
                     .filter(row -> row.bucket() != Bucket.CAMPFIRE && !chosen.contains(row.id())).toList());
             Collections.shuffle(spare, random);
             result.addAll(spare.stream().limit(WanderingPool.GOODS_PER_VISIT - result.size()).toList());
+        }
+        // Complete sets with separately priced, independently limited offers. Never invent an
+        // unavailable output or displace another kit, staple, or the matching fire.
+        for (Row anchor : List.copyOf(result)) {
+            for (String id : companions(anchor.result().id())) {
+                Row companion = registered.stream().filter(row -> row.result().id().equals(id)).findFirst().orElse(null);
+                if (companion == null || result.contains(companion)) continue;
+                for (int i = result.size() - 1; i >= 0; --i) {
+                    Row candidate = result.get(i);
+                    if (candidate.bucket() != companion.bucket() || !companions(candidate.result().id()).isEmpty()) continue;
+                    if (result.stream().anyMatch(row -> companions(row.result().id()).contains(candidate.result().id()))) continue;
+                    result.set(i, companion);
+                    break;
+                }
+            }
         }
         registered.stream().filter(row -> row.bucket() == Bucket.CAMPFIRE).findFirst().ifPresent(result::add);
         return List.copyOf(result);

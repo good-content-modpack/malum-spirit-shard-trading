@@ -29,6 +29,8 @@ final class WanderingOfferSelectorTest {
                 for (Bucket bucket : Bucket.values()) assertEquals(bucket.picks(),
                         selected.stream().filter(row -> row.bucket() == bucket).count(), kind + " " + bucket);
                 assertEquals(selected, WanderingOfferSelector.select(pool, UUID.fromString(uuid.toString()), row -> true));
+                var products = selected.stream().map(row -> row.result().id()).toList();
+                for (String id : products) assertTrue(products.containsAll(WanderingOfferSelector.companions(id)), id);
                 selected.forEach(row -> seen.add(row.id()));
                 baskets.add(selected.stream().map(Row::id).toList());
             }

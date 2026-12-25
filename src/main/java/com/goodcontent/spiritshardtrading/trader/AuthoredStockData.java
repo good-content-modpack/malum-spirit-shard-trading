@@ -11,7 +11,13 @@ public final class AuthoredStockData extends SavedData {
     private static final String DATA_NAME = "spirit_shard_trading_authored_stock";
     private static final String STOCK_TAG = "stock";
     private static final String VERSION_TAG = "version";
-    private static final int VERSION = 3;
+    private static final int VERSION = 4;
+    // Only this cohort was absent from a complete v3 ledger. Never re-seed earlier imports.
+    private static final java.util.Set<String> V4_IMPORTS = java.util.Arrays.stream(
+            com.goodcontent.spiritshardtrading.spirit.SpiritKind.values())
+            .flatMap(kind -> com.goodcontent.spiritshardtrading.config.WanderingPool.rows(kind).stream())
+            .filter(row -> row.id().startsWith("utility-"))
+            .map(row -> row.result().id()).collect(java.util.stream.Collectors.toUnmodifiableSet());
     private final AuthoredStockLedger ledger;
 
     private AuthoredStockData() {
@@ -38,11 +44,9 @@ public final class AuthoredStockData extends SavedData {
         boolean changed = version != VERSION;
         for (var stock : AuthoredStockPolicy.initialStockUnits().entrySet()) {
             if (!ledger.contains(stock.getKey())) {
-                // Only the v1/v2 migration grants newly introduced spirit-import stock.
-                // A missing known key in v3 (or any missing legacy-global key) fails closed;
-                // it is not an invitation to grant another allocation on reload.
-                boolean newImport = version < VERSION
-                        && !AuthoredStockPolicy.legacyGlobalCommodity(stock.getKey());
+                // Missing previously known keys fail closed, including any legacy-global goods.
+                boolean newImport = !AuthoredStockPolicy.legacyGlobalCommodity(stock.getKey())
+                        && (version < 3 || (version == 3 && V4_IMPORTS.contains(stock.getKey())));
                 ledger.seed(stock.getKey(), newImport ? stock.getValue() : 0);
                 changed = true;
             }

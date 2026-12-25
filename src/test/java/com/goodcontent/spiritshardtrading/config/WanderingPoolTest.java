@@ -10,8 +10,9 @@ import java.util.Set;
 import org.junit.jupiter.api.Test;
 
 final class WanderingPoolTest {
-    @Test void unchangedSourceGoodsProjectOntoFiveThemesAndOneMatchingFireEach() {
-        assertEquals(288, WanderingPool.rowCount());
+    @Test void sourceGoodsProjectOntoFiveThemesAndOneMatchingFireEach() {
+        assertEquals(313, WanderingPool.rowCount());
+        assertEquals(288, document().rows().stream().filter(row -> !row.id().startsWith("utility-")).count());
         var all = new ArrayList<Row>();
         for (SpiritKind kind : SpiritKind.values()) {
             var rows = WanderingPool.rows(kind);
@@ -20,7 +21,8 @@ final class WanderingPoolTest {
                 case POWER, MOTION, ENDURANCE -> 2;
                 case RENEWAL, CONTROL -> 1;
             };
-            assertEquals(36 * sources - (sources - 1), rows.size());
+            assertEquals(36 * sources - (sources - 1) + 5, rows.size());
+            assertEquals(5, rows.stream().filter(row -> row.id().startsWith("utility-") && !row.renewable()).count());
             assertEquals(4 * sources, rows.stream().filter(row -> row.bucket() == Bucket.STAPLE).count());
             assertTrue(rows.stream().allMatch(row -> row.spirit().equals(kind.id())));
             var fire = rows.stream().filter(row -> row.bucket() == Bucket.CAMPFIRE).findFirst().orElseThrow();
@@ -30,14 +32,35 @@ final class WanderingPoolTest {
             assertEquals(16, fire.maxUses());
             assertTrue(rows.stream().allMatch(row -> row.cost() >= 1 && row.cost() <= 64));
         }
-        assertEquals(285, all.stream().map(row -> row.result().id()).distinct().count());
-        assertEquals(201, all.stream().filter(row -> !row.result().id().startsWith("minecraft:")).count());
+        assertEquals(310, all.stream().map(row -> row.result().id()).distinct().count());
+        assertEquals(222, all.stream().filter(row -> !row.result().id().startsWith("minecraft:")).count());
         assertTrue(all.stream().anyMatch(row -> row.cost() == 64));
         assertTrue(all.stream().noneMatch(row -> row.result().id().startsWith("service:")));
         Set<String> excluded = Set.of("minecraft:elytra", "rehooked:wood_hook", "minecraft:potion",
                 "minecraft:enchanted_book", "minecraft:tipped_arrow", "minecraft:filled_map",
                 "tconstruct:repair_kit", "additionalweaponry:wrench", "create:mechanical_crafter");
         assertTrue(all.stream().noneMatch(row -> excluded.contains(row.result().id())));
+    }
+
+    @Test void singleStackRepairsPreserveAvailableUnitsAndReplaceRetiredTwine() {
+        var rows = document().rows();
+        for (var id : List.of("pneumaticcraft:gun_ammo_explosive", "pneumaticcraft:gun_ammo_weighted",
+                "pneumaticcraft:gun_ammo_incendiary", "pneumaticcraft:gun_ammo_ap", "create:sand_paper",
+                "aether:cold_parachute", "supplementaries:rope_arrow", "starcatcher:bobber", "starcatcher:hook",
+                "rats:plague_stew", "minecraft:writable_book", "hexerei:dried_sage_bundle")) {
+            var row = rows.stream().filter(r -> id.equals(r.result().id())).findFirst().orElseThrow();
+            assertEquals(1, row.result().count(), id);
+            int units = switch (id) {
+                case "pneumaticcraft:gun_ammo_weighted", "supplementaries:rope_arrow" -> 128;
+                case "rats:plague_stew", "minecraft:writable_book" -> 16;
+                case "create:sand_paper", "aether:cold_parachute", "starcatcher:bobber", "starcatcher:hook" -> 32;
+                default -> 64;
+            };
+            assertEquals(units, row.maxUses(), id);
+        }
+        assertTrue(rows.stream().noneMatch(r -> r.result().id().equals("starcatcher:starcatcher_twine")));
+        assertTrue(rows.stream().anyMatch(r -> r.result().id().equals("starcatcher:dripstone_bait")
+                && r.kind() == SpiritKind.ENDURANCE && r.result().count() == 4));
     }
 
     @Test void originalGlobalCommodityCeilingsRemainExactlySixtyFourUnits() {
@@ -50,7 +73,7 @@ final class WanderingPoolTest {
     }
 
     private WanderingPool.Document document() {
-        return WanderingPool.sourceDocument(); // validate exact eight unchanged stock templates, not a projected subset
+        return WanderingPool.sourceDocument(); // validate authored rows, not a projected subset
     }
 
     @Test void rejectsDuplicateRowIdsOutputsInvalidPricesAndMissingFiniteStock() {

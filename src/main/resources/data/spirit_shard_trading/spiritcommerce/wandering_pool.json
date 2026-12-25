@@ -265,12 +265,12 @@
       "id": "impact-21",
       "spirit": "infernal",
       "bucket": "SUPPLY",
-      "cost": 12,
+      "cost": 1,
       "result": {
         "id": "pneumaticcraft:gun_ammo_explosive",
-        "count": 16
+        "count": 1
       },
-      "maxUses": 4,
+      "maxUses": 64,
       "xp": 0,
       "renewable": false
     },
@@ -278,12 +278,12 @@
       "id": "impact-22",
       "spirit": "infernal",
       "bucket": "SUPPLY",
-      "cost": 8,
+      "cost": 1,
       "result": {
         "id": "pneumaticcraft:gun_ammo_weighted",
-        "count": 16
+        "count": 1
       },
-      "maxUses": 8,
+      "maxUses": 128,
       "xp": 0,
       "renewable": false
     },
@@ -291,12 +291,12 @@
       "id": "impact-23",
       "spirit": "infernal",
       "bucket": "SUPPLY",
-      "cost": 12,
+      "cost": 1,
       "result": {
         "id": "pneumaticcraft:gun_ammo_incendiary",
-        "count": 16
+        "count": 1
       },
-      "maxUses": 4,
+      "maxUses": 64,
       "xp": 0,
       "renewable": false
     },
@@ -1149,12 +1149,12 @@
       "id": "work-17",
       "spirit": "arcane",
       "bucket": "SUPPLY",
-      "cost": 4,
+      "cost": 1,
       "result": {
         "id": "create:sand_paper",
-        "count": 4
+        "count": 1
       },
-      "maxUses": 8,
+      "maxUses": 32,
       "xp": 0,
       "renewable": false
     },
@@ -1630,12 +1630,12 @@
       "id": "mobility-18",
       "spirit": "aerial",
       "bucket": "EQUIPMENT",
-      "cost": 8,
+      "cost": 2,
       "result": {
         "id": "aether:cold_parachute",
-        "count": 4
+        "count": 1
       },
-      "maxUses": 8,
+      "maxUses": 32,
       "xp": 0,
       "renewable": false
     },
@@ -1747,12 +1747,12 @@
       "id": "mobility-27",
       "spirit": "aerial",
       "bucket": "SUPPLY",
-      "cost": 6,
+      "cost": 1,
       "result": {
         "id": "supplementaries:rope_arrow",
-        "count": 16
+        "count": 1
       },
-      "maxUses": 8,
+      "maxUses": 128,
       "xp": 0,
       "renewable": false
     },
@@ -2100,7 +2100,7 @@
       "bucket": "STAPLE",
       "cost": 3,
       "result": {
-        "id": "starcatcher:starcatcher_twine",
+        "id": "starcatcher:dripstone_bait",
         "count": 4
       },
       "maxUses": 16,
@@ -2111,12 +2111,12 @@
       "id": "endurance-19",
       "spirit": "aqueous",
       "bucket": "EQUIPMENT",
-      "cost": 3,
+      "cost": 2,
       "result": {
         "id": "starcatcher:bobber",
-        "count": 2
+        "count": 1
       },
-      "maxUses": 16,
+      "maxUses": 32,
       "xp": 0,
       "renewable": false
     },
@@ -2124,12 +2124,12 @@
       "id": "endurance-20",
       "spirit": "aqueous",
       "bucket": "EQUIPMENT",
-      "cost": 3,
+      "cost": 2,
       "result": {
         "id": "starcatcher:hook",
-        "count": 2
+        "count": 1
       },
-      "maxUses": 16,
+      "maxUses": 32,
       "xp": 0,
       "renewable": false
     },
@@ -2969,12 +2969,12 @@
       "id": "renewal-13",
       "spirit": "sacred",
       "bucket": "SUPPLY",
-      "cost": 6,
+      "cost": 3,
       "result": {
         "id": "rats:plague_stew",
-        "count": 2
+        "count": 1
       },
-      "maxUses": 8,
+      "maxUses": 16,
       "xp": 0,
       "renewable": true
     },
@@ -3437,12 +3437,12 @@
       "id": "control-13",
       "spirit": "wicked",
       "bucket": "SUPPLY",
-      "cost": 6,
+      "cost": 3,
       "result": {
         "id": "minecraft:writable_book",
-        "count": 2
+        "count": 1
       },
-      "maxUses": 8,
+      "maxUses": 16,
       "xp": 0,
       "renewable": true
     },
@@ -3593,12 +3593,12 @@
       "id": "control-25",
       "spirit": "wicked",
       "bucket": "STAPLE",
-      "cost": 6,
+      "cost": 1,
       "result": {
         "id": "hexerei:dried_sage_bundle",
-        "count": 8
+        "count": 1
       },
-      "maxUses": 8,
+      "maxUses": 64,
       "xp": 0,
       "renewable": true
     },
@@ -3697,12 +3697,12 @@
       "id": "control-33",
       "spirit": "wicked",
       "bucket": "SUPPLY",
-      "cost": 12,
+      "cost": 1,
       "result": {
         "id": "pneumaticcraft:gun_ammo_ap",
-        "count": 16
+        "count": 1
       },
-      "maxUses": 4,
+      "maxUses": 64,
       "xp": 0,
       "renewable": false
     },
@@ -3744,9 +3744,59 @@
       "maxUses": 16,
       "xp": 0,
       "renewable": true
-    }
+    },
+    {"id":"utility-power-01","spirit":"power","bucket":"SUPPLY","cost":3,"result":{"id":"create:cogwheel","count":4},"maxUses":4,"xp":0,"renewable":false},
+    {"id":"utility-power-02","spirit":"power","bucket":"EQUIPMENT","cost":4,"result":{"id":"create:hand_crank","count":1},"maxUses":2,"xp":0,"renewable":false},
+    {"id":"utility-power-03","spirit":"power","bucket":"EQUIPMENT","cost":8,"result":{"id":"create:millstone","count":1},"maxUses":2,"xp":0,"renewable":false},
+    {"id":"utility-power-04","spirit":"power","bucket":"STANDOUT","cost":24,"result":{"id":"create:mechanical_saw","count":1},"maxUses":1,"xp":0,"renewable":false},
+    {"id":"utility-power-05","spirit":"power","bucket":"STANDOUT","cost":24,"result":{"id":"create:mechanical_drill","count":1},"maxUses":1,"xp":0,"renewable":false},
+    {"id":"utility-motion-01","spirit":"motion","bucket":"SUPPLY","cost":6,"result":{"id":"create:shaft","count":8},"maxUses":4,"xp":0,"renewable":false},
+    {"id":"utility-motion-02","spirit":"motion","bucket":"EQUIPMENT","cost":8,"result":{"id":"create:gearbox","count":2},"maxUses":2,"xp":0,"renewable":false},
+    {"id":"utility-motion-03","spirit":"motion","bucket":"SUPPLY","cost":4,"result":{"id":"create:large_cogwheel","count":2},"maxUses":4,"xp":0,"renewable":false},
+    {"id":"utility-motion-04","spirit":"motion","bucket":"EQUIPMENT","cost":16,"result":{"id":"create:mechanical_pump","count":1},"maxUses":2,"xp":0,"renewable":false},
+    {"id":"utility-motion-05","spirit":"motion","bucket":"SUPPLY","cost":8,"result":{"id":"create:fluid_pipe","count":8},"maxUses":4,"xp":0,"renewable":false},
+    {"id":"utility-endurance-01","spirit":"endurance","bucket":"SUPPLY","cost":6,"result":{"id":"sophisticatedstorage:barrel","count":2},"maxUses":4,"xp":0,"renewable":false},
+    {"id":"utility-endurance-02","spirit":"endurance","bucket":"EQUIPMENT","cost":12,"result":{"id":"sophisticatedstorage:stack_upgrade_tier_1","count":1},"maxUses":3,"xp":0,"renewable":false},
+    {"id":"utility-endurance-03","spirit":"endurance","bucket":"EQUIPMENT","cost":16,"result":{"id":"sophisticatedbackpacks:stack_upgrade_tier_1","count":1},"maxUses":2,"xp":0,"renewable":false},
+    {"id":"utility-endurance-04","spirit":"endurance","bucket":"SUPPLY","cost":2,"result":{"id":"minecraft:glass_bottle","count":8},"maxUses":4,"xp":0,"renewable":false},
+    {"id":"utility-endurance-05","spirit":"endurance","bucket":"SUPPLY","cost":4,"result":{"id":"minecraft:campfire","count":2},"maxUses":3,"xp":0,"renewable":false},
+    {"id":"utility-renewal-01","spirit":"renewal","bucket":"EQUIPMENT","cost":12,"result":{"id":"farmersdelight:stove","count":1},"maxUses":2,"xp":0,"renewable":false},
+    {"id":"utility-renewal-02","spirit":"renewal","bucket":"SUPPLY","cost":6,"result":{"id":"farmersdelight:organic_compost","count":4},"maxUses":4,"xp":0,"renewable":false},
+    {"id":"utility-renewal-03","spirit":"renewal","bucket":"EQUIPMENT","cost":12,"result":{"id":"farmersdelight:rich_soil","count":4},"maxUses":3,"xp":0,"renewable":false},
+    {"id":"utility-renewal-04","spirit":"renewal","bucket":"SUPPLY","cost":3,"result":{"id":"minecraft:composter","count":1},"maxUses":3,"xp":0,"renewable":false},
+    {"id":"utility-renewal-05","spirit":"renewal","bucket":"SUPPLY","cost":3,"result":{"id":"minecraft:flower_pot","count":6},"maxUses":3,"xp":0,"renewable":false},
+    {"id":"utility-control-01","spirit":"control","bucket":"STANDOUT","cost":24,"result":{"id":"exposure:camera","count":1},"maxUses":1,"xp":0,"renewable":false},
+    {"id":"utility-control-02","spirit":"control","bucket":"SUPPLY","cost":6,"result":{"id":"exposure:black_and_white_film","count":1},"maxUses":4,"xp":0,"renewable":false},
+    {"id":"utility-control-03","spirit":"control","bucket":"EQUIPMENT","cost":8,"result":{"id":"create:wrench","count":1},"maxUses":2,"xp":0,"renewable":false},
+    {"id":"utility-control-04","spirit":"control","bucket":"SUPPLY","cost":8,"result":{"id":"create:andesite_funnel","count":2},"maxUses":4,"xp":0,"renewable":false},
+    {"id":"utility-control-05","spirit":"control","bucket":"EQUIPMENT","cost":6,"result":{"id":"create:depot","count":2},"maxUses":2,"xp":0,"renewable":false}
   ],
   "commodityStocks": [
+    {"item":"create:cogwheel","units":256,"scope":"SPIRIT_SALES"},
+    {"item":"create:hand_crank","units":48,"scope":"SPIRIT_SALES"},
+    {"item":"create:millstone","units":32,"scope":"SPIRIT_SALES"},
+    {"item":"create:mechanical_saw","units":12,"scope":"SPIRIT_SALES"},
+    {"item":"create:mechanical_drill","units":12,"scope":"SPIRIT_SALES"},
+    {"item":"create:shaft","units":256,"scope":"SPIRIT_SALES"},
+    {"item":"create:gearbox","units":64,"scope":"SPIRIT_SALES"},
+    {"item":"create:large_cogwheel","units":128,"scope":"SPIRIT_SALES"},
+    {"item":"create:mechanical_pump","units":24,"scope":"SPIRIT_SALES"},
+    {"item":"create:fluid_pipe","units":256,"scope":"SPIRIT_SALES"},
+    {"item":"sophisticatedstorage:barrel","units":128,"scope":"SPIRIT_SALES"},
+    {"item":"sophisticatedstorage:stack_upgrade_tier_1","units":48,"scope":"SPIRIT_SALES"},
+    {"item":"sophisticatedbackpacks:stack_upgrade_tier_1","units":32,"scope":"SPIRIT_SALES"},
+    {"item":"minecraft:glass_bottle","units":512,"scope":"SPIRIT_SALES"},
+    {"item":"minecraft:campfire","units":128,"scope":"SPIRIT_SALES"},
+    {"item":"farmersdelight:stove","units":32,"scope":"SPIRIT_SALES"},
+    {"item":"farmersdelight:organic_compost","units":256,"scope":"SPIRIT_SALES"},
+    {"item":"farmersdelight:rich_soil","units":128,"scope":"SPIRIT_SALES"},
+    {"item":"minecraft:composter","units":48,"scope":"SPIRIT_SALES"},
+    {"item":"minecraft:flower_pot","units":384,"scope":"SPIRIT_SALES"},
+    {"item":"exposure:camera","units":16,"scope":"SPIRIT_SALES"},
+    {"item":"exposure:black_and_white_film","units":128,"scope":"SPIRIT_SALES"},
+    {"item":"create:wrench","units":32,"scope":"SPIRIT_SALES"},
+    {"item":"create:andesite_funnel","units":128,"scope":"SPIRIT_SALES"},
+    {"item":"create:depot","units":64,"scope":"SPIRIT_SALES"},
     {
       "item": "aether:cold_parachute",
       "units": 256,

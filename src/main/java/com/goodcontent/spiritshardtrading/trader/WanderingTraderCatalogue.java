@@ -67,6 +67,9 @@ public final class WanderingTraderCatalogue {
         Item result = ForgeRegistries.ITEMS.getValue(new ResourceLocation(row.result().id()));
         if (result == null || result == Items.AIR) return ItemStack.EMPTY;
         ItemStack output = result.getDefaultInstance();
+        // Different provider versions can change stackability. Never sell an invalid stack
+        // or silently charge the advertised price for a truncated one.
+        if (row.result().count() > output.getMaxStackSize()) return ItemStack.EMPTY;
         output.setCount(row.result().count());
         if (output.is(Items.FIREWORK_ROCKET)) {
             output.getOrCreateTagElement("Fireworks").putByte("Flight", (byte) 1);

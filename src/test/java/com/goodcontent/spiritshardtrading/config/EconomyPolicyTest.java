@@ -12,7 +12,7 @@ import org.junit.jupiter.api.Test;
 final class EconomyPolicyTest {
     @Test void centralPolicyOwnsAllCommerceRowsAndRetiredItems() {
         assertEquals(280, EconomyPolicy.villagerRowCount());
-        assertEquals(285, EconomyPolicy.wanderingRowCount()); // 288 stock rows, three duplicate old campfires retired
+        assertEquals(310, EconomyPolicy.wanderingRowCount()); // 313 rows minus three duplicate old fires
         assertEquals(48, EconomyPolicy.plagueDoctorRowCount());
         assertEquals(24, EconomyPolicy.retiredItems().size());
         assertTrue(EconomyPolicy.isRetired(new ResourceLocation("createdeco:copper_coin")));
@@ -27,7 +27,7 @@ final class EconomyPolicyTest {
                 case RENEWAL, CONTROL -> 1;
             };
             assertEquals(35 * sources, EconomyPolicy.villagerRows(kind).size());
-            assertEquals(36 * sources - (sources - 1), EconomyPolicy.wanderingRows(kind).size());
+            assertEquals(36 * sources - (sources - 1) + 5, EconomyPolicy.wanderingRows(kind).size());
             assertEquals(6 * sources, EconomyPolicy.plagueDoctorRows().stream().filter(row -> row.kind() == kind).count());
         }
         assertTrue(EconomyPolicy.plagueDoctorRows().stream()

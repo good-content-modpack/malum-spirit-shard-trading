@@ -24,7 +24,7 @@ public final class WanderingPool {
     public static List<Row> rows(final SpiritKind kind) { return ROWS.get(kind); }
     public static List<CommodityStock> commodityStocks() { return List.copyOf(DOCUMENT.commodityStocks()); }
     public static int rowCount() { return DOCUMENT.rows().size(); }
-    static Document sourceDocument() { return DOCUMENT; } // unchanged authored goods/prices for test validation
+    static Document sourceDocument() { return DOCUMENT; } // before theme projection
 
     private static Document load() {
         var stream = WanderingPool.class.getResourceAsStream(
@@ -40,7 +40,7 @@ public final class WanderingPool {
 
     static void validate(final Document document) {
         if (document == null || !SCHEMA.equals(document.schema()) || document.rows() == null
-                || document.rows().size() != 288 || document.commodityStocks() == null) {
+                || document.rows().size() != 288 + 5 * SpiritKind.values().length || document.commodityStocks() == null) {
             throw new IllegalArgumentException("Unsupported or incomplete wandering pool");
         }
         var stocks = new HashSet<String>();
@@ -70,8 +70,13 @@ public final class WanderingPool {
                 throw new IllegalArgumentException("Invalid matching campfire: " + row.id());
             }
         }
-        // The previously authored eight stock templates retain their goods/prices;
-        // only their live payment/theme identity collapses to five.
+        for (SpiritKind kind : SpiritKind.values()) {
+            var utility = document.rows().stream().filter(row -> row.spirit().equals(kind.id())).toList();
+            if (utility.size() != 5 || utility.stream().anyMatch(row -> row.renewable()
+                    || row.bucket() == Bucket.CAMPFIRE || row.bucket() == Bucket.STAPLE))
+                throw new IllegalArgumentException("Expected five finite rotating utilities for " + kind);
+        }
+        // The eight base templates retain their bucket sizes alongside the utility rows.
         for (String source : List.of("sacred", "wicked", "arcane", "aerial", "aqueous", "earthen", "infernal", "tempo")) {
             List<Row> rows = document.rows().stream().filter(row -> row.spirit().equals(source)).toList();
             if (rows.size() != 36) throw new IllegalArgumentException("Expected 36 pool rows for " + source);

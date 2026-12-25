@@ -75,7 +75,28 @@ final class AuthoredStockDataTest {
         assertEquals(0, reloaded.remaining("minecraft:milk_bucket"));
         assertEquals(0, reloaded.remaining("minecraft:diamond"));
         assertEquals(2, reloaded.remaining("minecraft:diamond_helmet"));
-        assertEquals(3, reloaded.save(new CompoundTag()).getInt("version"));
+        assertEquals(4, reloaded.save(new CompoundTag()).getInt("version"));
+    }
+
+    @Test void versionFourAddsOnlyNewUtilitiesOnceAndRespectsExplicitDepletion() {
+        var balances = new CompoundTag();
+        balances.putInt("create:millstone",0);
+        balances.putInt("minecraft:milk_bucket",2);
+        var old = new CompoundTag();
+        old.putInt("version",3);
+        old.put("stock",balances);
+        var loaded = AuthoredStockData.load(old);
+        assertEquals(0,loaded.remaining("create:millstone"));
+        assertEquals(2,loaded.remaining("minecraft:milk_bucket"));
+        assertEquals(0,loaded.remaining("minecraft:diamond"));
+        assertEquals(16,loaded.remaining("exposure:camera"));
+        assertTrue(loaded.recordPurchase("exposure:camera",16));
+        var saved = loaded.save(new CompoundTag());
+        saved.getCompound("stock").remove("create:mechanical_pump");
+        var next = AuthoredStockData.load(saved);
+        assertEquals(0,next.remaining("exposure:camera"));
+        assertEquals(0,next.remaining("create:mechanical_pump"));
+        assertEquals(2,next.remaining("minecraft:milk_bucket"));
     }
 
     @Test void versionThreeMissingKnownImportsFailClosedAcrossReload() {
