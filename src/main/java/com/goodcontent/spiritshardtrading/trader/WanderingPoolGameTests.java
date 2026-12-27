@@ -12,7 +12,6 @@ import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.entity.EntityType;
-import net.minecraft.world.entity.npc.ClientSideMerchant;
 import net.minecraft.world.entity.npc.WanderingTrader;
 import net.minecraft.world.inventory.ClickType;
 import net.minecraft.world.inventory.MerchantMenu;
@@ -82,12 +81,14 @@ public final class WanderingPoolGameTests {
         String key = "spirit_shard_trading_authored_stock";
         storage.set(key, stock);
         try {
-            // The native test double avoids NPC restock logic; the buyer and slot are server-side.
+            // MerchantMenu casts a server-side merchant to Entity to play its trade sound.
             MerchantOffer sale = new MerchantOffer(new ItemStack(currency, 1), new ItemStack(Items.MILK_BUCKET), 8, 0, 0.0F);
-            var vendor = new ClientSideMerchant(buyer);
+            var vendor = new WanderingTrader(EntityType.WANDERING_TRADER, level);
+            vendor.setTradingPlayer(buyer);
             var offers = new MerchantOffers();
             offers.add(sale);
-            vendor.overrideOffers(offers);
+            vendor.getOffers().clear();
+            vendor.getOffers().addAll(offers);
             var menu = new MerchantMenu(1, buyer.getInventory(), vendor);
             menu.getSlot(0).set(new ItemStack(currency, 3));
             helper.assertTrue(menu.getSlot(2).hasItem(), "Fixture must expose a repeatable finite result before clicking");
@@ -96,10 +97,12 @@ public final class WanderingPoolGameTests {
             helper.assertTrue(received == 1 && sale.getUses() == 1 && stock.remaining("minecraft:milk_bucket") == 0
                     && menu.getSlot(0).getItem().getCount() == 2, "Repeated QUICK_MOVE must transfer and debit only one finite result");
             var secondSale = new MerchantOffer(new ItemStack(currency, 1), new ItemStack(Items.MILK_BUCKET), 8, 0, 0.0F);
-            var secondVendor = new ClientSideMerchant(buyer);
+            var secondVendor = new WanderingTrader(EntityType.WANDERING_TRADER, level);
+            secondVendor.setTradingPlayer(buyer);
             var secondOffers = new MerchantOffers();
             secondOffers.add(secondSale);
-            secondVendor.overrideOffers(secondOffers);
+            secondVendor.getOffers().clear();
+            secondVendor.getOffers().addAll(secondOffers);
             var secondMenu = new MerchantMenu(2, buyer.getInventory(), secondVendor);
             secondMenu.getSlot(0).set(new ItemStack(currency, 3));
             helper.assertTrue(secondMenu.getSlot(2).hasItem(), "Fixture must present a stale result, not an already empty output");

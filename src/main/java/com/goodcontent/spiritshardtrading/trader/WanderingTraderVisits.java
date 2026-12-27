@@ -206,12 +206,15 @@ public final class WanderingTraderVisits {
 
         private void rollback(ServerLevel level) {
             for (TraderLlama llama : llamas) {
-                if (level.getEntity(llama.getUUID()) != llama || llama.isTamed() || llama.getOwnerUUID() != null) continue;
+                if (llama.level() != level || llama.isRemoved() || llama.isTamed() || llama.getOwnerUUID() != null) continue;
                 Entity leash = llama.getLeashHolder();
                 if (leash == null || leash == trader) llama.discard();
             }
-            if (trader != null && level.getEntity(trader.getUUID()) == trader) {
-                TraderCampService.depart(trader, level);
+            if (trader != null && trader.level() == level && !trader.isRemoved()) {
+                // An allocation rejected before publication or in a hidden chunk may not
+                // resolve by UUID. Discard only that exact object, never a UUID peer's camp.
+                if (level.getEntity(trader.getUUID()) == trader) TraderCampService.depart(trader, level);
+                else trader.discard();
             }
         }
     }
