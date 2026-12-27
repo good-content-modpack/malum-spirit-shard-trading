@@ -121,7 +121,7 @@ public final class SpiritCollectionGameTests {
             rules.getRule(net.minecraft.world.level.GameRules.RULE_DOMOBSPAWNING).set(true, level.getServer());
             level.players().add(player);
             int[] attempts = {0};
-            WanderingTraderVisits.SpawnAttempt failedSite = ignored -> { attempts[0]++; return false; };
+            WanderingTraderVisits.SpawnAttempt failedSite = (ignored, ownership) -> { attempts[0]++; return false; };
             var levelData = (net.minecraft.world.level.storage.ServerLevelData) level.getLevelData();
             WanderingTraderVisits.tickScheduledVisit(level, levelData, failedSite);
             long now = level.getGameTime();

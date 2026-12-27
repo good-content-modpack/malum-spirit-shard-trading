@@ -50,7 +50,10 @@ public final class AuthoredStockLedger {
             String commodity = oldKey.substring(output + 2, count);
             int units = Math.max(0, tag.getInt(oldKey));
             if (!commodity.isBlank()) {
-                ledger.remaining.merge(commodity, units, Math::addExact);
+                // The old per-offer entries can sum beyond one int balance. Do not
+                // let that erase otherwise valid commodities or throw away the save.
+                ledger.remaining.merge(commodity, units,
+                        (a, b) -> (int) Math.min(Integer.MAX_VALUE, (long) a + b));
             }
         }
         return ledger;

@@ -1,5 +1,6 @@
 package com.goodcontent.spiritshardtrading.trader;
 
+import java.util.EnumSet;
 import net.minecraft.world.entity.ai.goal.Goal;
 import net.minecraft.world.entity.npc.WanderingTrader;
 
@@ -12,6 +13,7 @@ final class TraderCampGoal extends Goal {
 
     TraderCampGoal(final WanderingTrader trader) {
         this.trader = trader;
+        setFlags(EnumSet.of(Flag.MOVE));
     }
 
     @Override
@@ -21,10 +23,10 @@ final class TraderCampGoal extends Goal {
     }
 
     @Override public boolean canContinueToUse() { return canUse(); }
+    @Override public boolean requiresUpdateEveryTick() { return true; }
 
     @Override
     public void tick() {
-        if (trader.tickCount % 20 == 0) TraderCampFireService.maintain(trader);
         if (trader.isLeashed()) {
             trader.getNavigation().stop();
             stuckTicks = 0;

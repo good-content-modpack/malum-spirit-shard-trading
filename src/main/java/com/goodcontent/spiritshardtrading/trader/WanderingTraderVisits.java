@@ -5,12 +5,16 @@ import com.goodcontent.spiritshardtrading.diagnostics.PlaytestDiagnostics;
 import com.goodcontent.spiritshardtrading.diagnostics.PlaytestLog;
 import com.goodcontent.spiritshardtrading.api.event.SpiritAcquiredEvent;
 import com.goodcontent.spiritshardtrading.spirit.CurrencyIdentity;
+import com.mojang.logging.LogUtils;
+import java.util.ArrayList;
 import java.util.Comparator;
-import net.minecraft.server.level.ServerPlayer;
+import java.util.List;
 import java.util.UUID;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.animal.horse.TraderLlama;
 import net.minecraft.world.entity.npc.WanderingTrader;
 import net.minecraft.world.level.GameRules;
 import net.minecraft.world.level.Level;
@@ -98,20 +102,37 @@ public final class WanderingTraderVisits {
         // A failed site keeps this arrival pending; never roll another multi-day interval.
         schedule.scheduleRetry(gameTime, PLACEMENT_RETRY_TICKS);
         final UUID previousId = levelData.getWanderingTraderId();
-        final java.util.Set<UUID> before = new java.util.HashSet<>();
-        level.getAllEntities().forEach(entity -> before.add(entity.getUUID()));
-        if (!spawnAttempt.spawn(level)) {
-            rollbackSpawn(level, levelData, previousId, before);
+        final SpawnOwnership ownership = new SpawnOwnership();
+        boolean committed = false;
+        try {
+            final WanderingTrader trader = admitVisit(level, levelData, schedule, spawnAttempt, ownership, gameTime);
+            if (trader == null) return 0;
+            committed = true;
+            return 1;
+        } finally {
+            if (!committed) {
+                try {
+                    ownership.rollback(level);
+                } finally {
+                    levelData.setWanderingTraderId(previousId);
+                }
+            }
+        }
+    }
+
+    private static WanderingTrader admitVisit(ServerLevel level, ServerLevelData levelData,
+            WanderingTraderScheduleData schedule, SpawnAttempt spawnAttempt, SpawnOwnership ownership, long gameTime) {
+        if (!spawnAttempt.spawn(level, ownership)) {
             visitOutcome(VisitOutcome.SPAWN_REJECTED, gameTime);
-            return 0;
+            return null;
         }
 
+        final WanderingTrader trader = ownership.trader;
         final UUID traderId = levelData.getWanderingTraderId();
-        final Entity spawnedEntity = traderId == null ? null : level.getEntity(traderId);
-        if (!(spawnedEntity instanceof WanderingTrader trader) || before.contains(traderId)) {
-            rollbackSpawn(level, levelData, previousId, before);
+        if (trader == null || !trader.getUUID().equals(traderId) || !trader.isAlive() || level.getEntity(traderId) != trader) {
+            LogUtils.getLogger().warn("Scheduled trader spawn did not publish its own live entity (published UUID: {})", traderId);
             visitOutcome(VisitOutcome.TRADER_MISSING, gameTime);
-            return 0;
+            return null;
         }
 
         final ServerPlayer anchor = level.players().stream().filter(player -> eligibleAnchor(level, player))
@@ -119,9 +140,8 @@ public final class WanderingTraderVisits {
                 .min(Comparator.comparingDouble((ServerPlayer player) -> player.distanceToSqr(trader))
                         .thenComparing(ServerPlayer::getUUID)).orElse(null);
         if (anchor == null) {
-            rollbackSpawn(level, levelData, previousId, before);
             visitOutcome(VisitOutcome.ANCHOR_MISSING, gameTime);
-            return 0;
+            return null;
         }
         // The Founders transaction only chooses the first currency. It does not bypass the
         // scheduled date, placement, camp, or finite stock checks above and below.
@@ -137,9 +157,8 @@ public final class WanderingTraderVisits {
         trader.setDespawnDelay((int) VISIT_TICKS);
         applyTheme(trader, theme, true);
         if (!TraderCampService.createForVisit(trader, theme)) {
-            rollbackSpawn(level, levelData, previousId, before);
             visitOutcome(VisitOutcome.CAMP_REJECTED, gameTime);
-            return 0;
+            return null;
         }
         TraderCampData.forTrader(trader).begin(anchor.getUUID(), anchor.blockPosition(), gameTime + VISIT_TICKS);
         schedule.completeVisit(gameTime, nextInterval(level.random), trader.getUUID());
@@ -147,9 +166,13 @@ public final class WanderingTraderVisits {
                 "visits", "trader.visit", "server", VisitOutcome.COMMITTED.result(), VisitOutcome.COMMITTED.reason(),
                 () -> PlaytestLog.fields("trader", trader.getUUID(), "theme", theme.id(), "tick", gameTime, "expiry_tick", gameTime + VISIT_TICKS));
         if (EconomyConfig.wanderingTraderAnnounceArrival()) {
-            announceArrival(level, trader, theme);
+            try {
+                announceArrival(level, trader, theme);
+            } catch (RuntimeException ex) {
+                LogUtils.getLogger().warn("Committed trader arrival notification failed for {}", trader.getUUID(), ex);
+            }
         }
-        return 1;
+        return trader;
     }
 
     private static void visitOutcome(VisitOutcome outcome, long tick) {
@@ -168,31 +191,29 @@ public final class WanderingTraderVisits {
         return !player.isSpectator();
     }
 
-    private static void rollbackSpawn(ServerLevel level, ServerLevelData data, UUID previous,
-                                      java.util.Set<UUID> before) {
-        UUID id = data.getWanderingTraderId();
-        // Vanilla can insert a trader and companions without publishing its UUID
-        // when the spawn ultimately returns false. Use the pre-spawn entity snapshot
-        // instead of treating a null saved ID as proof that nothing was inserted.
-        // Finish discovery before mutating EntityLookup's live values view.
-        final var createdTraders = new java.util.ArrayList<WanderingTrader>();
-        final var createdLlamas = new java.util.ArrayList<net.minecraft.world.entity.animal.horse.TraderLlama>();
-        for (Entity candidate : level.getAllEntities()) {
-            if (before.contains(candidate.getUUID())) continue;
-            if (candidate instanceof WanderingTrader trader) createdTraders.add(trader);
-            if (candidate instanceof net.minecraft.world.entity.animal.horse.TraderLlama llama) createdLlamas.add(llama);
-        }
-        if (createdTraders.size() > 1 && (id == null || before.contains(id)))
-            throw new IllegalStateException("Ambiguous unpublished native trader rollback");
-        for (var trader : createdTraders) {
-            if (createdTraders.size() > 1 && !id.equals(trader.getUUID())) continue;
-            for (var llama : createdLlamas) {
-                if (!llama.isTamed() && llama.getOwnerUUID() == null && llama.getLeashHolder() == trader) llama.discard();
+    /** Exact native allocations, captured before Forge's cancellable insertion hook. */
+    public static final class SpawnOwnership {
+        private WanderingTrader trader;
+        private final List<TraderLlama> llamas = new ArrayList<>(2);
+
+        public void record(Entity entity) {
+            if (entity instanceof WanderingTrader created) {
+                trader = created;
+            } else if (entity instanceof TraderLlama llama) {
+                llamas.add(llama);
             }
-            TraderCampData.forTrader(trader).clear(trader.getUUID());
-            trader.discard();
         }
-        data.setWanderingTraderId(previous);
+
+        private void rollback(ServerLevel level) {
+            for (TraderLlama llama : llamas) {
+                if (level.getEntity(llama.getUUID()) != llama || llama.isTamed() || llama.getOwnerUUID() != null) continue;
+                Entity leash = llama.getLeashHolder();
+                if (leash == null || leash == trader) llama.discard();
+            }
+            if (trader != null && level.getEntity(trader.getUUID()) == trader) {
+                TraderCampService.depart(trader, level);
+            }
+        }
     }
 
     public static void applyTheme(
@@ -222,6 +243,6 @@ public final class WanderingTraderVisits {
 
     @FunctionalInterface
     public interface SpawnAttempt {
-        boolean spawn(ServerLevel level);
+        boolean spawn(ServerLevel level, SpawnOwnership ownership);
     }
 }

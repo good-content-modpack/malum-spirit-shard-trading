@@ -2,6 +2,7 @@ package com.goodcontent.spiritshardtrading.spirit;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
@@ -82,6 +83,19 @@ final class SpiritDropMappingTest {
     void emptyMalumResultCreatesNoSyntheticDrops() {
         assertTrue(SpiritAcquisition.mapDrops(List.of(), SpiritDropMappingTest::nativeIdentity,
                 SpiritDropMappingTest::commerceItem).isEmpty());
+    }
+
+    @Test
+    void invalidProviderStackLimitsAndOversizedResultsNeverEnterSplitLoop() {
+        assertThrows(SpiritAcquisition.UnsafeGroupedDrops.class,
+                () -> SpiritAcquisition.checkGroupedStackBudget(1, 0, 0));
+        assertThrows(SpiritAcquisition.UnsafeGroupedDrops.class,
+                () -> SpiritAcquisition.checkGroupedStackBudget(1, -1, 0));
+        assertThrows(SpiritAcquisition.UnsafeGroupedDrops.class,
+                () -> SpiritAcquisition.checkGroupedStackBudget(65, 64, 1023));
+        assertThrows(SpiritAcquisition.UnsafeGroupedDrops.class, () -> SpiritAcquisition.mapDrops(
+                List.of(new ItemStack(Items.ECHO_SHARD, Integer.MAX_VALUE)),
+                SpiritDropMappingTest::nativeIdentity, SpiritDropMappingTest::commerceItem));
     }
 
     @Test

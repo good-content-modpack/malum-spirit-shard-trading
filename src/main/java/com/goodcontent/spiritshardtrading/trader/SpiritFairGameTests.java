@@ -27,18 +27,19 @@ public final class SpiritFairGameTests {
         var originalFair = SpiritFairData.get(level);
         var originalCamp = TraderCampData.fair(level);
         var originalOrdinaryCamp = TraderCampData.get(level);
-        var ordinary = WanderingTraderScheduleData.get(level);
-        CompoundTag ordinaryBefore = ordinary.save(new CompoundTag());
+        var originalSchedule = WanderingTraderScheduleData.get(level);
+        var ordinary = WanderingTraderScheduleData.load(originalSchedule.save(new CompoundTag()));
         long originalTime = level.getDayTime();
         boolean traderRule = level.getGameRules().getBoolean(GameRules.RULE_DO_TRADER_SPAWNING);
         boolean mobRule = level.getGameRules().getBoolean(GameRules.RULE_DOMOBSPAWNING);
         WanderingTrader fair = null;
         WanderingTrader regular = null;
         CancelInsertion insertion = new CancelInsertion();
-        try {
+        try (var terrain = new EmptyFixtureTerrain(level)) {
             storage.set("spirit_shard_trading_spirit_fair", new SpiritFairData());
             storage.set("spirit_shard_trading_trader_camp_spirit_fair", new TraderCampData());
             storage.set("spirit_shard_trading_trader_camp", new TraderCampData());
+            storage.set("spirit_shard_trading_wandering_trader", ordinary);
             level.setDayTime(13000);
             level.getGameRules().getRule(GameRules.RULE_DO_TRADER_SPAWNING).set(true, level.getServer());
             level.getGameRules().getRule(GameRules.RULE_DOMOBSPAWNING).set(true, level.getServer());
@@ -50,10 +51,10 @@ public final class SpiritFairGameTests {
             BlockPos site = playerPos.north(16);
             helper.assertTrue(level.hasChunksAt(site.offset(-16, -2, -16), site.offset(16, 4, 16)),
                     "Fixture must use the already-loaded spawn region, not generate terrain on the test tick");
+            // Include the moved post and both vendors' scenery, not just the floor.
+            terrain.reserve(site.offset(-12, -1, -12), site.offset(12, 4, 12));
             for (int x = -7; x <= 7; x++) for (int z = -7; z <= 7; z++) {
-                BlockPos floor = site.offset(x, -1, z);
-                level.setBlockAndUpdate(floor, Blocks.STONE.defaultBlockState());
-                for (int y = 0; y <= 4; y++) level.setBlockAndUpdate(floor.above(y + 1), Blocks.AIR.defaultBlockState());
+                level.setBlockAndUpdate(site.offset(x, -1, z), Blocks.STONE.defaultBlockState());
             }
             var first = FakePlayerFactory.get(level, new GameProfile(UUID.randomUUID(), "fair-first"));
             var second = FakePlayerFactory.get(level, new GameProfile(UUID.randomUUID(), "fair-second"));
@@ -211,19 +212,28 @@ public final class SpiritFairGameTests {
             }
             helper.succeed();
         } finally {
-            net.minecraftforge.common.MinecraftForge.EVENT_BUS.unregister(insertion);
-            if (fair != null && !fair.isRemoved()) TraderCampService.depart(fair, level);
-            if (regular != null) TraderCampService.depart(regular, level);
-            storage.set("spirit_shard_trading_spirit_fair", originalFair);
-            storage.set("spirit_shard_trading_trader_camp_spirit_fair", originalCamp);
-            storage.set("spirit_shard_trading_trader_camp", originalOrdinaryCamp);
-            storage.set("spirit_shard_trading_wandering_trader", WanderingTraderScheduleData.load(ordinaryBefore));
-            if (net.minecraftforge.fml.ModList.get().isLoaded("better_celestial_events")) {
-                level.getServer().getCommands().performPrefixedCommand(level.getServer().createCommandSourceStack(), "celestial end");
+            try {
+                net.minecraftforge.common.MinecraftForge.EVENT_BUS.unregister(insertion);
+                if (fair != null && !fair.isRemoved()) TraderCampService.depart(fair, level);
+                if (regular != null) TraderCampService.depart(regular, level);
+            } finally {
+                storage.set("spirit_shard_trading_spirit_fair", originalFair);
+                storage.set("spirit_shard_trading_trader_camp_spirit_fair", originalCamp);
+                storage.set("spirit_shard_trading_trader_camp", originalOrdinaryCamp);
+                storage.set("spirit_shard_trading_wandering_trader", originalSchedule);
+                // Restore the on-disk counterparts of any fixture values flushed by admission.
+                originalFair.setDirty();
+                originalCamp.setDirty();
+                originalOrdinaryCamp.setDirty();
+                originalSchedule.setDirty();
+                storage.save();
+                if (net.minecraftforge.fml.ModList.get().isLoaded("better_celestial_events")) {
+                    level.getServer().getCommands().performPrefixedCommand(level.getServer().createCommandSourceStack(), "celestial end");
+                }
+                level.setDayTime(originalTime);
+                level.getGameRules().getRule(GameRules.RULE_DO_TRADER_SPAWNING).set(traderRule, level.getServer());
+                level.getGameRules().getRule(GameRules.RULE_DOMOBSPAWNING).set(mobRule, level.getServer());
             }
-            level.setDayTime(originalTime);
-            level.getGameRules().getRule(GameRules.RULE_DO_TRADER_SPAWNING).set(traderRule, level.getServer());
-            level.getGameRules().getRule(GameRules.RULE_DOMOBSPAWNING).set(mobRule, level.getServer());
         }
     }
 

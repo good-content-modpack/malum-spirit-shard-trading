@@ -1,6 +1,7 @@
 package com.goodcontent.spiritshardtrading.visualharness;
 
 import com.goodcontent.spiritshardtrading.trader.TraderCampService;
+import com.goodcontent.spiritshardtrading.trader.VisualCampFixture;
 import com.goodcontent.spiritshardtrading.trader.WanderingTraderTheme;
 import com.goodcontent.spiritshardtrading.trader.WanderingTraderVisits;
 
@@ -77,15 +78,46 @@ public final class CampVisualHarness {
             player.sendSystemMessage(Component.literal("Run campvisual from the Overworld."));
             return 0;
         }
+        if (!VisualCampFixture.authorizedWorld(level)) {
+            player.sendSystemMessage(Component.literal("Camp scene requires an explicitly authorized disposable visual world; see the visual harness instructions."));
+            return 0;
+        }
         // Identical authored scene coordinates for baseline/candidate and repeated views.
-        floorY = 80;
-        origin = new BlockPos(0, floorY + 1, 0);
+        BlockPos sceneOrigin = new BlockPos(0, 81, 0);
+        BlockPos floorMin = sceneOrigin.offset(-2, -1, -2);
+        BlockPos sceneMax = sceneOrigin.offset(19, 6, 23);
+        var sceneBounds = new net.minecraft.world.phys.AABB(floorMin.getCenter(), sceneMax.getCenter()).inflate(.5);
+        if (!level.hasChunksAt(floorMin, sceneMax) || !level.getWorldBorder().isWithinBounds(floorMin)
+                || !level.getWorldBorder().isWithinBounds(sceneMax)) {
+            player.sendSystemMessage(Component.literal("Camp scene requires its entire footprint to be loaded inside the world border."));
+            return 0;
+        }
+        if (!level.getEntitiesOfClass(WanderingTrader.class, sceneBounds, trader -> !VisualCampFixture.owns(trader)).isEmpty()) {
+            player.sendSystemMessage(Component.literal("Camp scene overlaps an unrelated trader; no terrain or time was changed."));
+            return 0;
+        }
+        var owned = level.getEntitiesOfClass(WanderingTrader.class,
+                new net.minecraft.world.phys.AABB(sceneOrigin).inflate(35), VisualCampFixture::owns);
+        var owners = owned.stream().map(WanderingTrader::getUUID).toList();
+        for (BlockPos pos : BlockPos.betweenClosed(floorMin, sceneMax)) {
+            var blockEntity = level.getBlockEntity(pos);
+            if (blockEntity == null) continue;
+            if (blockEntity instanceof com.goodcontent.spiritshardtrading.trader.TraderCampPostBlockEntity post
+                    && owners.contains(post.traderId())) continue;
+            if (blockEntity instanceof com.goodcontent.spiritshardtrading.trader.SpiritCampfireBlockEntity fire
+                    && owners.stream().anyMatch(fire::ownedBy)) continue;
+            player.sendSystemMessage(Component.literal("Camp scene overlaps an unrelated block entity at " + pos.toShortString()));
+            return 0;
+        }
+        origin = sceneOrigin;
+        floorY = sceneOrigin.getY() - 1;
         level.getGameRules().getRule(net.minecraft.world.level.GameRules.RULE_DAYLIGHT).set(false, level.getServer());
         level.getGameRules().getRule(net.minecraft.world.level.GameRules.RULE_WEATHER_CYCLE).set(false, level.getServer());
         level.setDayTime(variant.equals("night") ? 18000L : 6000L);
         level.setWeatherParameters(100000, 0, false, false);
-        for (WanderingTrader trader : level.getEntitiesOfClass(WanderingTrader.class,
-                new net.minecraft.world.phys.AABB(origin).inflate(35))) trader.discard();
+        for (WanderingTrader trader : owned) {
+            VisualCampFixture.retire(trader, level);
+        }
         for (int x = -2; x <= 19; x++) {
             for (int z = -2; z <= 23; z++) {
                 BlockPos floor = origin.offset(x, -1, z);
@@ -114,7 +146,8 @@ public final class CampVisualHarness {
                 }
             }
             trader.moveTo(x, traderY, z, facing.toYRot(), 0.0F);
-            level.addFreshEntity(trader);
+            VisualCampFixture.mark(trader);
+            if (!level.addFreshEntity(trader)) continue;
             WanderingTraderVisits.applyTheme(trader, themes[index], true);
             if (TraderCampService.createForVisit(trader, themes[index])) {
                 BlockPos target = BlockPos.of(trader.getPersistentData()
@@ -123,6 +156,7 @@ public final class CampVisualHarness {
                 System.out.println("CAMP_VISUAL fixture theme=" + themes[index].id() + " facing=" + facing
                         + " post=" + target.relative(facing.getOpposite()) + " trader=" + target);
             } else {
+                VisualCampFixture.retire(trader, level);
                 throw new IllegalStateException("Camp fixture placement failed for " + themes[index].id());
             }
             trader.setNoAi(true);
@@ -134,8 +168,9 @@ public final class CampVisualHarness {
     }
 
     private static int view(final ServerPlayer player, final String angle) {
-        if (origin == null) {
-            player.sendSystemMessage(Component.literal("Run /campvisual prepare first."));
+        if (origin == null || !player.serverLevel().dimension().equals(net.minecraft.world.level.Level.OVERWORLD)
+                || !VisualCampFixture.authorizedWorld(player.serverLevel())) {
+            player.sendSystemMessage(Component.literal("Run /campvisual prepare in the authorized disposable visual world first."));
             return 0;
         }
         double x;

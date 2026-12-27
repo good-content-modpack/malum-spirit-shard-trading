@@ -1,10 +1,17 @@
 package com.goodcontent.spiritshardtrading.trader;
 
+import java.nio.file.Files;
+import java.nio.file.LinkOption;
+import java.nio.file.Path;
 import java.util.Map;
+import java.util.Set;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.Tag;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.item.trading.MerchantOffer;
 import net.minecraft.world.level.saveddata.SavedData;
+import net.minecraft.world.level.storage.DimensionDataStorage;
+import net.minecraft.world.level.storage.LevelResource;
 
 /** Shared finite import stock. New commodity keys are seeded once; existing balances never refill. */
 public final class AuthoredStockData extends SavedData {
@@ -12,12 +19,16 @@ public final class AuthoredStockData extends SavedData {
     private static final String STOCK_TAG = "stock";
     private static final String VERSION_TAG = "version";
     private static final int VERSION = 4;
-    // Only this cohort was absent from a complete v3 ledger. Never re-seed earlier imports.
-    private static final java.util.Set<String> V4_IMPORTS = java.util.Arrays.stream(
-            com.goodcontent.spiritshardtrading.spirit.SpiritKind.values())
-            .flatMap(kind -> com.goodcontent.spiritshardtrading.config.WanderingPool.rows(kind).stream())
-            .filter(row -> row.id().startsWith("utility-"))
-            .map(row -> row.result().id()).collect(java.util.stream.Collectors.toUnmodifiableSet());
+    // Frozen migration cohort: do not derive historical stock from current offer row names.
+    private static final Set<String> V4_IMPORTS = Set.of(
+            "create:cogwheel", "create:hand_crank", "create:millstone", "create:mechanical_saw", "create:mechanical_drill",
+            "create:shaft", "create:gearbox", "create:large_cogwheel", "create:mechanical_pump", "create:fluid_pipe",
+            "sophisticatedstorage:barrel", "sophisticatedstorage:stack_upgrade_tier_1",
+            "sophisticatedbackpacks:stack_upgrade_tier_1", "minecraft:glass_bottle", "minecraft:campfire",
+            "farmersdelight:stove", "farmersdelight:organic_compost", "farmersdelight:rich_soil",
+            "minecraft:composter", "minecraft:flower_pot", "exposure:camera", "exposure:black_and_white_film",
+            "create:wrench", "create:andesite_funnel", "create:depot");
+    private static final AuthoredStockData UNAVAILABLE = new AuthoredStockData(new AuthoredStockLedger());
     private final AuthoredStockLedger ledger;
 
     private AuthoredStockData() {
@@ -29,11 +40,25 @@ public final class AuthoredStockData extends SavedData {
     private AuthoredStockData(final AuthoredStockLedger ledger) { this.ledger = ledger; }
 
     public static AuthoredStockData get(final ServerLevel level) {
-        return level.getServer().overworld().getDataStorage().computeIfAbsent(
-                AuthoredStockData::load, AuthoredStockData::new, DATA_NAME);
+        var server = level.getServer();
+        return getOrCreate(server.overworld().getDataStorage(), server.getWorldPath(LevelResource.ROOT).resolve("data"));
+    }
+
+    static AuthoredStockData getOrCreate(final DimensionDataStorage storage, final Path dataDirectory) {
+        AuthoredStockData loaded = storage.get(AuthoredStockData::load, DATA_NAME);
+        if (loaded != null) return loaded;
+        // Forge returns null both for missing data and for decode/IO failure. A broken
+        // existing ledger must not silently become a fresh supply or be persisted over.
+        if (!Files.notExists(dataDirectory.resolve(DATA_NAME + ".dat"), LinkOption.NOFOLLOW_LINKS)) return UNAVAILABLE;
+        AuthoredStockData fresh = new AuthoredStockData();
+        storage.set(DATA_NAME, fresh);
+        return fresh;
     }
 
     public static AuthoredStockData load(final CompoundTag tag) {
+        if (!tag.contains(VERSION_TAG, Tag.TAG_INT) || !tag.contains(STOCK_TAG, Tag.TAG_COMPOUND)) {
+            throw new IllegalStateException("Invalid authored merchant stock data envelope");
+        }
         int version = tag.getInt(VERSION_TAG);
         if (version < 1 || version > VERSION) {
             throw new IllegalStateException("Unsupported authored merchant stock data version " + version);

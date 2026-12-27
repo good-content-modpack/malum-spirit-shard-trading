@@ -22,18 +22,17 @@ public final class SpiritCampfireGameTests {
     public static void palettesOffersOwnershipAndRecovery(GameTestHelper helper) {
         var level = helper.getLevel();
         var storage = level.getServer().overworld().getDataStorage();
-        CompoundTag originalCamp = TraderCampData.get(level).save(new CompoundTag());
-        CompoundTag originalSchedule = WanderingTraderScheduleData.get(level).save(new CompoundTag());
+        var originalCamp = TraderCampData.get(level);
+        var originalSchedule = WanderingTraderScheduleData.get(level);
         WanderingTrader trader = EntityType.WANDERING_TRADER.create(level);
         BlockPos anchor = helper.absolutePos(new BlockPos(4, 3, 4));
         BlockPos site = new BlockPos(anchor.getX(), level.getMaxBuildHeight() - 32, anchor.getZ());
-        try {
+        try (var terrain = new EmptyFixtureTerrain(level)) {
             storage.set("spirit_shard_trading_trader_camp", new TraderCampData());
-            helper.assertTrue(level.hasChunksAt(site.offset(-7, -1, -7), site.offset(7, 4, 7)), "Fixture terrain must already be loaded");
+            storage.set("spirit_shard_trading_wandering_trader", WanderingTraderScheduleData.load(originalSchedule.save(new CompoundTag())));
+            terrain.reserve(site.offset(-7, -1, -7), site.offset(7, 4, 7));
             for (int x = -7; x <= 7; x++) for (int z = -7; z <= 7; z++) {
-                BlockPos floor = site.offset(x, -1, z);
-                level.setBlockAndUpdate(floor, Blocks.STONE.defaultBlockState());
-                for (int y = 0; y < 4; y++) level.setBlockAndUpdate(floor.above(y + 1), Blocks.AIR.defaultBlockState());
+                level.setBlockAndUpdate(site.offset(x, -1, z), Blocks.STONE.defaultBlockState());
             }
             trader.moveTo(site.getX() + .5, site.getY(), site.getZ() + .5, 0, 0);
             level.addFreshEntity(trader);
@@ -96,8 +95,8 @@ public final class SpiritCampfireGameTests {
             helper.succeed();
         } finally {
             if (trader != null && !trader.isRemoved()) TraderCampService.depart(trader, level);
-            storage.set("spirit_shard_trading_trader_camp", TraderCampData.load(originalCamp));
-            storage.set("spirit_shard_trading_wandering_trader", WanderingTraderScheduleData.load(originalSchedule));
+            storage.set("spirit_shard_trading_trader_camp", originalCamp);
+            storage.set("spirit_shard_trading_wandering_trader", originalSchedule);
         }
     }
 }

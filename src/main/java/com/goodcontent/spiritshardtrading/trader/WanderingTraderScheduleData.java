@@ -29,8 +29,17 @@ public final class WanderingTraderScheduleData extends SavedData {
     public static WanderingTraderScheduleData load(final CompoundTag tag) {
         final WanderingTraderScheduleData data = new WanderingTraderScheduleData();
         data.foundersTransaction = tag.getString("FoundersTransaction");
-        data.firstCurrency = canonicalCurrency(tag.getString("FirstCurrency"));
         data.firstVisitCompleted = tag.getBoolean("FirstVisitCompleted");
+        final String firstCurrency = tag.getString("FirstCurrency");
+        if (tag.contains("FirstCurrency") && (!tag.contains("FirstCurrency", net.minecraft.nbt.Tag.TAG_STRING) || !firstCurrency.isEmpty())) {
+            final var kind = com.goodcontent.spiritshardtrading.spirit.SpiritKind.fromId(firstCurrency);
+            if (kind != null && !data.firstVisitCompleted) {
+                data.firstCurrency = kind.currencyIdentity().id();
+            } else {
+                com.mojang.logging.LogUtils.getLogger().warn("Discarded invalid or stale first trader currency; retained Founders transaction");
+                data.setDirty();
+            }
+        }
         // v1/v2 timers were inactive under immediate admission; start a fresh bounded schedule.
         data.initialized = tag.getInt("SchemaVersion") >= SCHEMA_VERSION && tag.getBoolean("Initialized");
         data.nextAttemptGameTime = tag.getLong("NextAttemptGameTime");

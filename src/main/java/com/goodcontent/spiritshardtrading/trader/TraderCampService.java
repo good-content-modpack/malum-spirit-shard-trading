@@ -175,8 +175,9 @@ public final class TraderCampService {
         expireOrdinaryVisits(level);
         for (UUID traderId : TraderCampData.ordinaryTraderIds(level)) {
             Entity entity = level.getEntity(traderId);
-            if (entity instanceof WanderingTrader trader && trader.isAlive() && stockEmpty(trader, level)) {
-                depart(trader, level);
+            if (entity instanceof WanderingTrader trader && trader.isAlive()) {
+                if (stockEmpty(trader, level)) depart(trader, level);
+                else TraderCampFireService.maintain(trader);
             }
         }
     }

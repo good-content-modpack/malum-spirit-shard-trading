@@ -1,13 +1,21 @@
 package com.goodcontent.spiritshardtrading.trader;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.Map;
+import net.minecraft.SharedConstants;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.NbtIo;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.util.datafix.DataFixers;
+import net.minecraft.world.level.storage.DimensionDataStorage;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 final class AuthoredStockDataTest {
     @Test void pickupGateRejectsDepletedAndInsufficientStockWithoutMutation() {
@@ -55,6 +63,42 @@ final class AuthoredStockDataTest {
         AuthoredStockData reloaded = AuthoredStockData.load(migrated.save(new CompoundTag()));
         assertEquals(5, reloaded.remaining("minecraft:diamond"));
         assertTrue(reloaded.canPurchase("minecraft:diamond", 1));
+    }
+
+    @Test void legacyOverflowDoesNotDiscardTheWholeLedger() {
+        CompoundTag legacy = new CompoundTag();
+        legacy.putInt("old:a=>minecraft:diamond#1", Integer.MAX_VALUE);
+        legacy.putInt("old:b=>minecraft:diamond#2", 2);
+        legacy.putInt("old:c=>minecraft:milk_bucket#1", 7);
+        CompoundTag input = new CompoundTag();
+        input.putInt("version", 1);
+        input.put("stock", legacy);
+        var migrated = AuthoredStockData.load(input);
+        assertEquals(Integer.MAX_VALUE, migrated.remaining("minecraft:diamond"));
+        assertEquals(7, migrated.remaining("minecraft:milk_bucket"));
+        assertEquals(7, AuthoredStockData.load(migrated.save(new CompoundTag())).remaining("minecraft:milk_bucket"));
+    }
+
+    @Test void nativeStorageDoesNotReseedOrRewriteUnknownVersion(@TempDir Path directory) throws Exception {
+        SharedConstants.tryDetectVersion();
+        var envelope = new CompoundTag();
+        var data = new CompoundTag();
+        data.putInt("version", 500);
+        data.put("stock", new CompoundTag());
+        envelope.putInt("DataVersion", SharedConstants.getCurrentVersion().getDataVersion().getVersion());
+        envelope.put("data", data);
+        Path path = directory.resolve("spirit_shard_trading_authored_stock.dat");
+        NbtIo.writeCompressed(envelope, path.toFile());
+        byte[] original = Files.readAllBytes(path);
+        var store = new DimensionDataStorage(directory.toFile(), DataFixers.getDataFixer());
+        for (int attempt = 0; attempt < 2; attempt++) {
+            var unavailable = AuthoredStockData.getOrCreate(store, directory);
+            assertFalse(unavailable.canPurchase("minecraft:milk_bucket", 1));
+            assertFalse(unavailable.recordPurchase("minecraft:milk_bucket", 1));
+            assertFalse(unavailable.isDirty());
+            store.save();
+            assertArrayEquals(original, Files.readAllBytes(path));
+        }
     }
 
     @Test void versionTwoSeedsNewImportsOnceWithoutRefillingExistingOrMissingLegacyGoods() {

@@ -46,7 +46,7 @@ public final class OrdinaryVisitGameTests {
         site = new BlockPos(site.getX(), level.getMaxBuildHeight() - 18, site.getZ());
         List<WanderingTrader> admitted = new ArrayList<>();
         TraderLlama playerOwned = net.minecraft.world.entity.EntityType.TRADER_LLAMA.create(level);
-        try {
+        try (var terrain = new EmptyFixtureTerrain(level)) {
             storage.set("spirit_shard_trading_trader_camp", new TraderCampData());
             var schedule = new WanderingTraderScheduleData();
             schedule.initializeIfNeeded(level.getGameTime(), 0);
@@ -54,6 +54,7 @@ public final class OrdinaryVisitGameTests {
             level.getGameRules().getRule(GameRules.RULE_DO_TRADER_SPAWNING).set(true, level.getServer());
             level.getGameRules().getRule(GameRules.RULE_DOMOBSPAWNING).set(true, level.getServer());
             helper.assertTrue(level.hasChunksAt(site.offset(-22, -1, -22), site.offset(22, 12, 22)), "Native fixture pad must be loaded");
+            terrain.reserve(site.offset(-22, -1, -22), site.offset(22, -1, 22));
             for (int x = -22; x <= 22; x++) for (int z = -22; z <= 22; z++) {
                 level.setBlockAndUpdate(site.offset(x, -1, z), Blocks.STONE.defaultBlockState());
             }
@@ -70,6 +71,18 @@ public final class OrdinaryVisitGameTests {
             level.addFreshEntity(playerOwned);
             MinecraftForge.EVENT_BUS.register(observer);
             WanderingTraderSpawner spawner = new WanderingTraderSpawner(data);
+            observer.rejectWithUnrelatedInsertions = true;
+            for (int attempt = 0; attempt < 128 && observer.unrelated.isEmpty(); attempt++) {
+                helper.assertTrue(observer.tick(level, data, spawner) == 0, "Rejected native insertion admitted a visit");
+            }
+            helper.assertTrue(observer.unrelated.size() == 2 && observer.unrelated.stream()
+                    .allMatch(trader -> level.getEntity(trader.getUUID()) == trader && trader.isAlive()),
+                    "Rollback removed a trader inserted by another listener");
+            helper.assertTrue(java.util.Objects.equals(previous, data.getWanderingTraderId())
+                    && schedule.nextAttemptGameTime() == level.getGameTime() + WanderingTraderVisits.PLACEMENT_RETRY_TICKS,
+                    "Rejected attempt did not preserve the old native UUID and retry deadline");
+            observer.unrelated.forEach(Entity::discard);
+            observer.rejectWithUnrelatedInsertions = false;
             observer.breakCamp = true;
             // Each observer call explicitly advances the saved attempt deadline for this native fixture.
             for (int attempt = 0; attempt < 128 && observer.llamas.size() < 24; attempt++) {
@@ -120,6 +133,7 @@ public final class OrdinaryVisitGameTests {
             for (int cx = (remote.getX() - 28) >> 4; cx <= (remote.getX() + 28) >> 4; cx++)
                 for (int cz = (remote.getZ() - 28) >> 4; cz <= (remote.getZ() + 28) >> 4; cz++) level.getChunk(cx, cz);
             helper.assertTrue(level.hasChunksAt(remote.offset(-28, 0, -28), remote.offset(28, 0, 28)), "Remote fixture chunks not loaded");
+            terrain.reserve(remote.offset(-22, -1, -22), remote.offset(22, -1, 22));
             for (int x = -22; x <= 22; x++) for (int z = -22; z <= 22; z++)
                 level.setBlockAndUpdate(remote.offset(x, -1, z), Blocks.STONE.defaultBlockState());
             far.moveTo(remote.getX(), remote.getY(), remote.getZ());
@@ -171,6 +185,7 @@ public final class OrdinaryVisitGameTests {
             if (playerOwned != null) playerOwned.discard();
             observer.llamas.forEach(Entity::discard);
             observer.traders.forEach(Entity::discard);
+            observer.unrelated.forEach(Entity::discard);
             level.players().remove(player);
             level.players().remove(near);
             level.players().remove(far);
@@ -195,6 +210,7 @@ public final class OrdinaryVisitGameTests {
 
     public static final class Insertions {
         boolean breakCamp;
+        boolean rejectWithUnrelatedInsertions;
         boolean active;
         int call;
         int companionsInCall;
@@ -203,6 +219,7 @@ public final class OrdinaryVisitGameTests {
         private static final int[] COLLIDING_IDS = collisionIds();
         UUID protectOwner;
         final List<WanderingTrader> traders = new ArrayList<>();
+        final List<WanderingTrader> unrelated = new ArrayList<>();
         final List<TraderLlama> llamas = new ArrayList<>();
         int tick(ServerLevel level, ServerLevelData data, WanderingTraderSpawner spawner) {
             // Author only the deadline, then exercise the actual public native spawner/mixin.
@@ -276,6 +293,21 @@ public final class OrdinaryVisitGameTests {
         @SubscribeEvent public void joined(EntityJoinLevelEvent event) {
             if (!active) return;
             if (event.getEntity() instanceof WanderingTrader trader) {
+                if (rejectWithUnrelatedInsertions && event.getLevel() instanceof ServerLevel level) {
+                    active = false;
+                    try {
+                        for (int index = 0; index < 2; index++) {
+                            var external = java.util.Objects.requireNonNull(net.minecraft.world.entity.EntityType.WANDERING_TRADER.create(level));
+                            external.moveTo(trader.getX(), trader.getY(), trader.getZ());
+                            unrelated.add(external);
+                            level.addFreshEntity(external);
+                        }
+                        event.setCanceled(true);
+                    } finally {
+                        active = true;
+                    }
+                    return;
+                }
                 traders.add(trader);
                 if (breakCamp) trader.setPos(trader.getX(), trader.getY() + 10, trader.getZ());
             }

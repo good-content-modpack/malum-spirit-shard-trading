@@ -4,16 +4,23 @@ import com.goodcontent.spiritshardtrading.BetterSpiritCommerce;
 import com.goodcontent.spiritshardtrading.registry.CurrencyItems;
 import com.goodcontent.spiritshardtrading.spirit.CurrencyIdentity;
 import com.goodcontent.spiritshardtrading.spirit.SpiritKind;
+import com.mojang.authlib.GameProfile;
 import java.util.Map;
+import java.util.UUID;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.npc.ClientSideMerchant;
 import net.minecraft.world.entity.npc.WanderingTrader;
+import net.minecraft.world.inventory.ClickType;
+import net.minecraft.world.inventory.MerchantMenu;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.trading.MerchantOffer;
+import net.minecraft.world.item.trading.MerchantOffers;
+import net.minecraftforge.common.util.FakePlayerFactory;
 import net.minecraftforge.gametest.PrefixGameTestTemplate;
 
 @net.minecraftforge.gametest.GameTestHolder(BetterSpiritCommerce.MOD_ID)
@@ -62,6 +69,46 @@ public final class WanderingPoolGameTests {
                 "Save/reload refilled the village starter");
         helper.assertTrue(restored.stream().noneMatch(o -> o.getResult().is(Items.BREAD)), "Foreign listing survived repair");
         reloaded.discard(); trader.discard(); helper.succeed();
+    }
+
+    @GameTest(templateNamespace = BetterSpiritCommerce.MOD_ID, template = "empty")
+    public static void repeatedNativeQuickMoveCannotSpendAnotherMerchantsLastSharedUnit(final GameTestHelper helper) {
+        var level = helper.getLevel();
+        var buyer = FakePlayerFactory.get(level, new GameProfile(UUID.randomUUID(), "stock_buyer"));
+        var currency = CurrencyItems.item(CurrencyIdentity.RENEWAL).get();
+        var stock = AuthoredStockData.createForTest(Map.of("minecraft:milk_bucket", 1));
+        var storage = level.getServer().overworld().getDataStorage();
+        var original = AuthoredStockData.get(level);
+        String key = "spirit_shard_trading_authored_stock";
+        storage.set(key, stock);
+        try {
+            // The native test double avoids NPC restock logic; the buyer and slot are server-side.
+            MerchantOffer sale = new MerchantOffer(new ItemStack(currency, 1), new ItemStack(Items.MILK_BUCKET), 8, 0, 0.0F);
+            var vendor = new ClientSideMerchant(buyer);
+            var offers = new MerchantOffers();
+            offers.add(sale);
+            vendor.overrideOffers(offers);
+            var menu = new MerchantMenu(1, buyer.getInventory(), vendor);
+            menu.getSlot(0).set(new ItemStack(currency, 3));
+            helper.assertTrue(menu.getSlot(2).hasItem(), "Fixture must expose a repeatable finite result before clicking");
+            menu.clicked(2, 0, ClickType.QUICK_MOVE, buyer);
+            int received = buyer.getInventory().items.stream().filter(stack -> stack.is(Items.MILK_BUCKET)).mapToInt(ItemStack::getCount).sum();
+            helper.assertTrue(received == 1 && sale.getUses() == 1 && stock.remaining("minecraft:milk_bucket") == 0
+                    && menu.getSlot(0).getItem().getCount() == 2, "Repeated QUICK_MOVE must transfer and debit only one finite result");
+            var secondSale = new MerchantOffer(new ItemStack(currency, 1), new ItemStack(Items.MILK_BUCKET), 8, 0, 0.0F);
+            var secondVendor = new ClientSideMerchant(buyer);
+            var secondOffers = new MerchantOffers();
+            secondOffers.add(secondSale);
+            secondVendor.overrideOffers(secondOffers);
+            var secondMenu = new MerchantMenu(2, buyer.getInventory(), secondVendor);
+            secondMenu.getSlot(0).set(new ItemStack(currency, 3));
+            helper.assertTrue(secondMenu.getSlot(2).hasItem(), "Fixture must present a stale result, not an already empty output");
+            helper.assertTrue(secondMenu.quickMoveStack(buyer, 2).isEmpty() && secondSale.getUses() == 0
+                    && secondMenu.getSlot(0).getItem().getCount() == 3, "A direct transfer from stale stock must be denied before payment or delivery");
+        } finally {
+            storage.set(key, original);
+        }
+        helper.succeed();
     }
 
     @GameTest(templateNamespace = BetterSpiritCommerce.MOD_ID, template = "empty")

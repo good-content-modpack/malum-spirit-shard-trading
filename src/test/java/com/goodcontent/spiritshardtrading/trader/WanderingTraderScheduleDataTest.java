@@ -99,6 +99,28 @@ final class WanderingTraderScheduleDataTest {
     }
 
     @Test
+    void malformedOrConsumedFirstCurrencyCannotOverrideTheSchedule() {
+        var initial = new WanderingTraderScheduleData();
+        initial.chooseFirst("retained-transaction", "tempo");
+        initial.initializeIfNeeded(100, 60_000);
+        for (int kind = 0; kind < 3; kind++) {
+            var nbt = initial.save(new CompoundTag());
+            if (kind == 0) nbt.putString("FirstCurrency", "removed_currency");
+            if (kind == 1) nbt.putInt("FirstCurrency", 2);
+            if (kind == 2) nbt.putBoolean("FirstVisitCompleted", true);
+            var loaded = WanderingTraderScheduleData.load(nbt);
+            assertFalse(loaded.hasPendingFirstCurrency());
+            assertEquals(WanderingTraderTheme.POWER, loaded.nextTheme());
+            assertEquals(CurrencyIdentity.POWER, loaded.nextCurrencyIdentity());
+            assertEquals(60_100, loaded.nextAttemptGameTime());
+            assertTrue(loaded.isDirty());
+            var saved = loaded.save(new CompoundTag());
+            assertEquals("retained-transaction", saved.getString("FoundersTransaction"));
+            assertEquals("", saved.getString("FirstCurrency"));
+        }
+    }
+
+    @Test
     void schemaOneScheduleDerivesItsCurrencyIdentityWithoutChangingLegacyThemeOrder() {
         final CompoundTag legacy = new CompoundTag();
         legacy.putInt("SchemaVersion", 1);

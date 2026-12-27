@@ -102,6 +102,7 @@ minecraft {
         create("visualServer") {
             parent(baseServer)
             workingDirectory(project.file("run-visual-server"))
+            property("spirit_shard_trading.visual.disposableWorld", providers.gradleProperty("visualCampDisposableWorld").getOrElse(""))
             mods { create("spirit_shard_trading_visual_harness") { source(visualHarness) } }
         }
         create("visualClient") {

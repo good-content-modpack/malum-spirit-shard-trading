@@ -2,12 +2,17 @@ package com.goodcontent.spiritshardtrading.mixin;
 
 import com.goodcontent.spiritshardtrading.config.EconomyConfig;
 import com.goodcontent.spiritshardtrading.trader.WanderingTraderVisits;
+import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.MobSpawnType;
 import net.minecraft.world.entity.npc.WanderingTraderSpawner;
 import net.minecraft.world.level.storage.ServerLevelData;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
+import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Constant;
 import org.spongepowered.asm.mixin.injection.Inject;
@@ -26,6 +31,7 @@ public abstract class WanderingTraderSpawnerMixin {
     protected abstract boolean spawn(ServerLevel level);
 
     @Shadow @Final private net.minecraft.util.RandomSource random;
+    @Unique private WanderingTraderVisits.SpawnOwnership spiritShard$ownership;
 
     @Inject(method = "findSpawnPositionNear", at = @At("HEAD"), cancellable = true, require = 1)
     private void betterContentEconomy$loadedLocalSite(net.minecraft.world.level.LevelReader reader,
@@ -57,8 +63,29 @@ public abstract class WanderingTraderSpawnerMixin {
             final boolean spawnEnemies,
             final boolean spawnFriendlies,
             final CallbackInfoReturnable<Integer> callback) {
-        callback.setReturnValue(EconomyConfig.wanderingTraderRecurringVisits()
-                ? WanderingTraderVisits.tickScheduledVisit(level, serverLevelData, this::spawn) : 0);
+        callback.setReturnValue(EconomyConfig.wanderingTraderRecurringVisits() && spiritShard$ownership == null
+                ? WanderingTraderVisits.tickScheduledVisit(level, serverLevelData, this::spiritShard$spawnOwned) : 0);
+    }
+
+    @Unique
+    private boolean spiritShard$spawnOwned(ServerLevel level, WanderingTraderVisits.SpawnOwnership ownership) {
+        spiritShard$ownership = ownership;
+        try {
+            return this.spawn(level);
+        } finally {
+            spiritShard$ownership = null;
+        }
+    }
+
+    @Redirect(method = {"spawn", "tryToSpawnLlamaFor"}, at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/world/entity/EntityType;spawn(Lnet/minecraft/server/level/ServerLevel;Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/entity/MobSpawnType;)Lnet/minecraft/world/entity/Entity;"),
+            require = 2, allow = 2)
+    private Entity spiritShard$captureNativeEntity(EntityType<?> type, ServerLevel level, BlockPos pos, MobSpawnType reason) {
+        var ownership = spiritShard$ownership;
+        if (ownership == null) return type.spawn(level, pos, reason);
+        // Same arguments as the native short overload, plus a pre-insertion observer.
+        Entity entity = type.spawn(level, null, ownership::record, pos, reason, false, false);
+        return entity != null && level.getEntity(entity.getUUID()) == entity && !entity.isRemoved() ? entity : null;
     }
 
     @ModifyConstant(method = "spawn", constant = @Constant(intValue = 10), require = 1)

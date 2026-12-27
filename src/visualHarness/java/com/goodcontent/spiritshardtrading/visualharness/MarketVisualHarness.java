@@ -63,9 +63,7 @@ final class MarketVisualHarness {
 
     private static int prepare(ServerPlayer player) {
         for (Villager old : player.serverLevel().getEntitiesOfClass(Villager.class,
-                player.getBoundingBox().inflate(32), villager -> villager.getTags().contains(FIXTURE_TAG)
-                        || villager.hasCustomName() && List.of("Cartographer of the Eastern Lantern Roads",
-                                "Village Provisioner").contains(villager.getCustomName().getString()))) {
+                player.getBoundingBox().inflate(32), villager -> villager.getTags().contains(FIXTURE_TAG))) {
             old.discard();
         }
         Villager first = create(player, 2, 1, "Cartographer of the Eastern Lantern Roads");

@@ -11,6 +11,7 @@ import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Function;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceLocation;
@@ -35,6 +36,8 @@ import net.minecraftforge.registries.ForgeRegistries;
 /** Releases Malum's actual mob-specific spirit results at the dying mob for credited players. */
 public final class SpiritAcquisition {
     public static final String GROUPED_PICKUP_MARKER = "BetterContentGroupedSpiritPickup";
+    private static final int MAX_GROUPED_STACKS = 1024;
+    private static final AtomicBoolean WARNED_INVALID_DROPS = new AtomicBoolean();
     private static final TagKey<net.minecraft.world.entity.EntityType<?>> SPIRITLESS_ACTORS =
             TagKey.create(Registries.ENTITY_TYPE, new ResourceLocation(BetterSpiritCommerce.MOD_ID, "spiritless_economy_actors"));
 
@@ -53,13 +56,20 @@ public final class SpiritAcquisition {
         if (capability.soulData.spawnerSpawned || capability.soulData.soulless) return;
 
         List<ItemStack> nativeDrops = SpiritHarvestHandler.getSpawnedSpirits(victim, recipient, ItemStack.EMPTY);
-        List<ItemStack> drops = mapDrops(nativeDrops,
-                item -> {
-                    ResourceLocation id = ForgeRegistries.ITEMS.getKey(item);
-                    CurrencyIdentity alreadyCore = CurrencyIdentity.fromItemId(id);
-                    return alreadyCore != null ? alreadyCore : CurrencyIdentity.fromLegacyNativeSpirit(id);
-                },
-                identity -> CurrencyItems.item(identity).get());
+        final List<ItemStack> drops;
+        try {
+            drops = mapDrops(nativeDrops, item -> {
+                ResourceLocation id = ForgeRegistries.ITEMS.getKey(item);
+                CurrencyIdentity alreadyCore = CurrencyIdentity.fromItemId(id);
+                return alreadyCore != null ? alreadyCore : CurrencyIdentity.fromLegacyNativeSpirit(id);
+            }, identity -> CurrencyItems.item(identity).get());
+        } catch (UnsafeGroupedDrops invalid) {
+            if (WARNED_INVALID_DROPS.compareAndSet(false, true)) {
+                com.mojang.logging.LogUtils.getLogger().warn("Skipping grouped spirit conversion; leaving native drops to Malum: {}", invalid.getMessage());
+            }
+            // Do not spawn a partial conversion or claim this death as soulless.
+            return;
+        }
         if (!drops.isEmpty()) {
             releaseGroupedSpirits(drops, victim, recipient);
             Map<CurrencyIdentity, Integer> acquired = new EnumMap<>(CurrencyIdentity.class);
@@ -84,6 +94,7 @@ public final class SpiritAcquisition {
     static List<ItemStack> mapDrops(final List<ItemStack> nativeDrops,
                                     final Function<Item, CurrencyIdentity> ordinaryIdentity,
                                     final Function<CurrencyIdentity, Item> commerceItem) {
+        if (nativeDrops.size() > MAX_GROUPED_STACKS) throw new UnsafeGroupedDrops("too many native spirit entries");
         List<Object> ordered = new ArrayList<>();
         Map<CurrencyIdentity, Long> totals = new EnumMap<>(CurrencyIdentity.class);
         for (ItemStack nativeStack : nativeDrops) {
@@ -113,13 +124,26 @@ public final class SpiritAcquisition {
     }
 
     private static void split(List<ItemStack> drops, ItemStack template, long count) {
+        int stackLimit = template.getMaxStackSize();
+        checkGroupedStackBudget(count, stackLimit, drops.size());
         for (long left = count; left > 0;) {
-            int size = (int) Math.min(left, template.getMaxStackSize());
+            int size = (int) Math.min(left, stackLimit);
             ItemStack part = template.copy();
             part.setCount(size);
             drops.add(part);
             left -= size;
         }
+    }
+
+    static void checkGroupedStackBudget(long count, int stackLimit, int alreadySplit) {
+        if (stackLimit <= 0) throw new UnsafeGroupedDrops("nonpositive native spirit stack limit");
+        if (count > 0 && (count - 1) / stackLimit + 1 > MAX_GROUPED_STACKS - alreadySplit) {
+            throw new UnsafeGroupedDrops("too many grouped spirit stacks");
+        }
+    }
+
+    static final class UnsafeGroupedDrops extends IllegalArgumentException {
+        UnsafeGroupedDrops(String message) { super(message); }
     }
 
     static void releaseGroupedSpirits(final List<ItemStack> drops, final LivingEntity victim,

@@ -32,6 +32,7 @@ public final class SpiritFairVisits {
         ServerLevel level = event.getServer().overworld();
         // UUID lookup never loads chunks. Include loaded, non-ticking entities and older
         // forced occurrences, even when the optional provider was removed on restart.
+        boolean checkStock = event.getServer().getTickCount() % 20 == 0;
         for (var id : TraderCampData.fairTraderIds(level)) {
             TraderCampData camp = TraderCampData.fair(level, id);
             if (camp.belongsTo(id) && level.hasChunkAt(camp.targetPos())
@@ -40,7 +41,7 @@ public final class SpiritFairVisits {
             }
             for (ServerLevel dimension : event.getServer().getAllLevels()) {
                 if (dimension.getEntity(id) instanceof WanderingTrader trader) {
-                    maintain(trader, event.getServer().getTickCount() % 20 == 0);
+                    if (maintain(trader, checkStock) && checkStock) TraderCampFireService.maintain(trader);
                 }
             }
         }
