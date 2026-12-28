@@ -15,6 +15,16 @@ import zipfile
 ROOT = Path(__file__).resolve().parents[1]
 
 
+def kotlin_literal(value):
+    escapes = {'\\': r'\\', '"': r'\"', '$': r'\$', '\n': r'\n', '\r': r'\r', '\t': r'\t', '\b': r'\b'}
+    return '"' + ''.join(escapes.get(ch, f'\\u{ord(ch):04x}' if ord(ch) < 32 else ch) for ch in value) + '"'
+
+
+class KotlinProviderLiteralTest(unittest.TestCase):
+    def test_path_is_a_literal_not_a_kotlin_template(self):
+        self.assertEqual(kotlin_literal('/tmp/$HOME/${folder}/a"b\\f\f'), r'"/tmp/\$HOME/\${folder}/a\"b\\f\u000c"')
+
+
 class LocalProviderRoutingTest(unittest.TestCase):
     def test_available_and_missing_private_artifacts_never_reach_remote(self):
         source = (ROOT / "build.gradle.kts").read_text()
@@ -62,7 +72,7 @@ class LocalProviderRoutingTest(unittest.TestCase):
             (mapped / f"{artifact}-1.0_mapped_fixture.pom").write_text(
                 f'<project><modelVersion>4.0.0</modelVersion><groupId>goodcontent.local.{group}</groupId>'
                 f'<artifactId>{artifact}</artifactId><version>1.0_mapped_fixture</version></project>')
-            calls.append(f'localProviderRepository("{group}", "goodcontent.local.{group}", file({json.dumps(str(jar))}))')
+            calls.append(f'localProviderRepository("{group}", "goodcontent.local.{group}", file({kotlin_literal(str(jar))}))')
             declarations.append(f'val bound{index} = configurations.create("bound{index}")\n'
                                 f'dependencies.add(bound{index}.name, "goodcontent.local.{group}:{artifact}:1.0")\n'
                                 f'val missing{index} = configurations.create("missing{index}")\n'
@@ -71,20 +81,27 @@ class LocalProviderRoutingTest(unittest.TestCase):
                                 f'dependencies.add(mapped{index}.name, "goodcontent.local.{group}:{artifact}:1.0_mapped_fixture")\n'
                                 f'val missingMapped{index} = configurations.create("missingMapped{index}")\n'
                                 f'dependencies.add(missingMapped{index}.name, "goodcontent.local.{group}:absent:1.0_mapped_fixture")')
-            checks.append(f'check(bound{index}.singleFile.canonicalFile == file({json.dumps(str(jar))}).canonicalFile)\n'
+            checks.append(f'check(bound{index}.singleFile.canonicalFile == file({kotlin_literal(str(jar))}).canonicalFile)\n'
                           f'check(runCatching {{ missing{index}.resolve() }}.isFailure)\n'
-                          f'check(mapped{index}.singleFile.canonicalFile == file({json.dumps(str(mapped_jar))}).canonicalFile)\n'
+                          f'check(mapped{index}.singleFile.canonicalFile == file({kotlin_literal(str(mapped_jar))}).canonicalFile)\n'
                           f'check(runCatching {{ missingMapped{index}.resolve() }}.isFailure)')
         public_group = f"probe.control.{token}"
+        ivy_control = f"probe.ivy.{token}"
         build = helper + "\nrepositories {\n" + (
             f'maven {{ url = uri("http://127.0.0.1:{server.server_port}"); isAllowInsecureProtocol = true }}\n'
-            f'maven {{ url = uri({json.dumps(str(fixture / "mapped"))}) }}\n'
-        ) + "\n".join(calls) + "\n}\n" + "\n".join(declarations) + (
+            f'maven {{ url = uri({kotlin_literal(str(fixture / "mapped"))}) }}\n'
+        ) + "\n".join(calls) + (
+            f'\nivy {{ url = uri("http://127.0.0.1:{server.server_port}/ivy"); isAllowInsecureProtocol = true; '
+            'patternLayout { artifact("[organisation]/[module]/[revision]/[artifact].[ext]") }; metadataSources { artifact() } }\n}\n'
+        ) + "\n".join(declarations) + (
             '\nval control = configurations.create("control")\n'
             f'dependencies.add(control.name, "{public_group}:absent:1.0")\n'
+            'val ivyControl = configurations.create("ivyControl")\n'
+            f'dependencies.add(ivyControl.name, "{ivy_control}:absent:1.0")\n'
             'tasks.register("verifyRouting") { doLast {\n'
         ) + "\n".join(checks) + (
             '\ncheck(runCatching { control.resolve() }.isFailure)\n'
+            'check(runCatching { ivyControl.resolve() }.isFailure)\n'
             'println("LOCAL_PROVIDER_ROUTING_PASSED")\n} }\n'
         )
         (fixture / "settings.gradle.kts").write_text('rootProject.name = "provider-routing-fixture"\n')
@@ -99,10 +116,12 @@ class LocalProviderRoutingTest(unittest.TestCase):
             self.assertEqual(result.returncode, 0, f"{fixture}/gradle.log\n{text[-12000:]}")
             self.assertIn("LOCAL_PROVIDER_ROUTING_PASSED", text)
             self.assertTrue(requests, "HTTP control failed to prove the failing repository was reachable")
-            prefix = "/" + public_group.replace(".", "/") + "/"
-            self.assertTrue(all(path.startswith(prefix) for path in requests),
+            self.assertTrue(any(path.startswith('/ivy/') and ivy_control in path for path in requests),
+                            "Late-added Ivy control did not reach the loopback repository")
+            self.assertTrue(all(any(group in path or group.replace('.', '/') in path
+                                    for group in (public_group, ivy_control)) for path in requests),
                             f"Private provider escaped its sealed local repository: {requests}")
-            print(f"Four raw and four mapped providers plus eight missing-provider failures verified; no private HTTP requests: {fixture}")
+            print(f"Four raw and four mapped providers plus eight missing-provider failures verified; no private remote requests: {fixture}")
         finally:
             server.shutdown()
             server.server_close()

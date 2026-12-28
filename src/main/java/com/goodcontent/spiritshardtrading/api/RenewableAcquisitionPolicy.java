@@ -13,7 +13,7 @@ import net.minecraft.world.item.ItemStack;
  * Each callback sees an isolated stack; exceptions propagate visibly before transaction/debit.
  */
 public final class RenewableAcquisitionPolicy {
-    private static final OutputPolicyRegistry<ResourceLocation,ItemStack> POLICIES = new OutputPolicyRegistry<>(ItemStack::copy);
+    private static final OutputPolicyRegistry<ResourceLocation,ItemStack> POLICIES = new OutputPolicyRegistry<>(ItemStack::copy, ItemStack::isEmpty);
     private RenewableAcquisitionPolicy() {}
     public static void register(ResourceLocation owner, Predicate<ItemStack> allowed) { POLICIES.register(owner,allowed); }
     public static boolean allows(ItemStack output) { return POLICIES.allows(output); }
@@ -22,6 +22,14 @@ public final class RenewableAcquisitionPolicy {
     public static boolean allowsMerchant(net.minecraft.world.item.trading.Merchant merchant, ItemStack output) {
         return POLICIES.allowsForOwner(merchant instanceof net.minecraft.world.entity.npc.AbstractVillager
                 && !merchant.isClientSide(),output);
+    }
+    /** Checks the template and the assembled output before vanilla transfers any items. */
+    public static boolean allowsMerchantPreview(net.minecraft.world.item.trading.Merchant merchant,
+            net.minecraft.world.item.trading.MerchantOffer offer, ItemStack output) {
+        return allowsPreview(output, offer == null ? null : offer.getResult(), stack -> allowsMerchant(merchant, stack));
+    }
+    static boolean allowsPreview(ItemStack output, ItemStack template, Predicate<ItemStack> allowed) {
+        return allowed.test(output) && (template == null || allowed.test(template));
     }
     public static boolean allowsAll(Iterable<ItemStack> outputs) {
         for (ItemStack output : outputs) if (!output.isEmpty() && !allows(output)) return false;

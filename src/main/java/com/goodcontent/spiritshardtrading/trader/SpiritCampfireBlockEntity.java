@@ -5,7 +5,6 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.CampfireBlock;
 import net.minecraft.world.level.block.entity.BlockEntityType;
 import net.minecraft.world.level.block.entity.CampfireBlockEntity;
@@ -55,7 +54,7 @@ public final class SpiritCampfireBlockEntity extends CampfireBlockEntity {
             long time = level.getServer().overworld().getDayTime();
             if (time < fairStart || time >= fairEnd || SpiritFairVisits.occurrenceEnded(level, fairOccurrence)
                     || !TraderCampData.hasFairVisit(level, campOwner)) return false;
-        }
+        } else if (!TraderCampData.hasOrdinaryVisit(level, campOwner)) return false;
         TraderCampData data = fair ? TraderCampData.fair(level, campOwner) : TraderCampData.ordinary(level, campOwner);
         if (!data.belongsTo(campOwner) || !fair && data.expired(level.getGameTime())
                 || !level.dimension().location().toString().equals(data.dimension())
@@ -77,7 +76,7 @@ public final class SpiritCampfireBlockEntity extends CampfireBlockEntity {
             return;
         }
         if (level.getGameTime() % 20 == 0 && !fire.validCamp((ServerLevel) level)) {
-            level.setBlock(pos, Blocks.AIR.defaultBlockState(), 3);
+            if (level.getBlockEntity(pos) == fire) level.removeBlock(pos, false);
             return;
         }
         if (state.getValue(CampfireBlock.LIT)) CampfireBlockEntity.cookTick(level, pos, state, fire);

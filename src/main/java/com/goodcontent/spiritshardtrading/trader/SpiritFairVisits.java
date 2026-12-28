@@ -33,26 +33,44 @@ public final class SpiritFairVisits {
         // UUID lookup never loads chunks. Include loaded, non-ticking entities and older
         // forced occurrences, even when the optional provider was removed on restart.
         boolean checkStock = event.getServer().getTickCount() % 20 == 0;
+        Window current = SpiritFairBridge.snapshot(event.getServer());
         for (var id : TraderCampData.fairTraderIds(level)) {
             TraderCampData camp = TraderCampData.fair(level, id);
-            if (camp.belongsTo(id) && level.hasChunkAt(camp.targetPos())
-                    && level.getBlockEntity(camp.targetPos()) instanceof TraderCampPostBlockEntity post) {
-                post.expireFairIfNeeded();
-            }
+            WanderingTrader loaded = null;
             for (ServerLevel dimension : event.getServer().getAllLevels()) {
-                if (dimension.getEntity(id) instanceof WanderingTrader trader) {
-                    if (maintain(trader, checkStock) && checkStock) TraderCampFireService.maintain(trader);
+                if (dimension.getEntity(id) instanceof WanderingTrader trader) { loaded = trader; break; }
+            }
+            if (camp.fairWindow() == null) {
+                if (loaded != null && isFair(loaded)) rememberWindow(camp, loaded);
+                if (camp.fairWindow() == null && camp.belongsTo(id) && level.hasChunkAt(camp.targetPos())
+                        && level.getBlockEntity(camp.targetPos()) instanceof TraderCampPostBlockEntity post) post.rememberFairWindow(camp);
+                if (camp.fairWindow() == null && current != null) {
+                    var admission = SpiritFairData.get(level);
+                    if (id.equals(admission.successfulTrader()) && admission.admittedOccurrence() == current.occurrence()) {
+                        camp.setFairWindow(current.scheduledDay() * 24000L + 12000L,
+                                (current.scheduledDay() + 1L) * 24000L, current.occurrence());
+                    }
                 }
             }
+            var window = camp.fairWindow();
+            if (window == null || window.expired(level.getDayTime()) || occurrenceEnded(level, window.occurrence())) {
+                if (loaded != null && isFair(loaded)) TraderCampService.depart(loaded, (ServerLevel) loaded.level());
+                else TraderCampService.removeOwnedCamp(level, camp, id, null);
+            } else if (loaded != null && maintain(loaded, checkStock) && checkStock) TraderCampFireService.maintain(loaded);
         }
-        tick(level, SpiritFairBridge.snapshot(event.getServer()));
+        tick(level, current);
     }
 
     static boolean tick(final ServerLevel level, final Window window) {
-        return tick(level, window, level.players());
+        return tick(level, window, level.players(), level.random);
     }
 
     static boolean tick(final ServerLevel level, final Window window, final java.util.List<ServerPlayer> players) {
+        return tick(level, window, players, null);
+    }
+
+    private static boolean tick(ServerLevel level, Window window, java.util.List<ServerPlayer> players,
+                                net.minecraft.util.RandomSource random) {
         if (window == null || !level.dimension().equals(Level.OVERWORLD)) return false;
         long time = level.getDayTime();
         long start = window.scheduledDay() * 24000L + 12000L;
@@ -64,9 +82,8 @@ public final class SpiritFairVisits {
         data.retryAfter(level.getGameTime());
         if (!level.getGameRules().getBoolean(GameRules.RULE_DO_TRADER_SPAWNING)
                 || !level.getGameRules().getBoolean(GameRules.RULE_DOMOBSPAWNING)) return false;
-        for (ServerPlayer player : players) {
-            if (player.level() != level) continue;
-            if (!player.isAlive() || player.isSpectator()) continue;
+        var eligible = players.stream().filter(player -> player.level() == level && player.isAlive() && !player.isSpectator()).toList();
+        for (ServerPlayer player : rotateAnchors(eligible, random)) {
             WanderingTrader trader = prepareNear(level, player, data.nextTheme(), start, end, window.occurrence());
             if (trader == null) continue;
             WanderingTraderTheme theme = data.nextTheme();
@@ -91,6 +108,16 @@ public final class SpiritFairVisits {
             return true;
         }
         return false;
+    }
+
+    static <T> java.util.List<T> rotateAnchors(java.util.List<T> eligible, net.minecraft.util.RandomSource random) {
+        if (random == null || eligible.size() < 2) return eligible;
+        int first = random.nextInt(eligible.size());
+        if (first == 0) return eligible;
+        var ordered = new java.util.ArrayList<T>(eligible.size());
+        ordered.addAll(eligible.subList(first, eligible.size()));
+        ordered.addAll(eligible.subList(0, first));
+        return ordered;
     }
 
     private static WanderingTrader prepareNear(final ServerLevel level, final ServerPlayer player,
@@ -142,10 +169,16 @@ public final class SpiritFairVisits {
         return current == null || current.occurrence() != occurrence;
     }
 
+    static void rememberWindow(TraderCampData camp, WanderingTrader trader) {
+        var tag = trader.getPersistentData();
+        camp.setFairWindow(tag.getLong(START_TAG), tag.getLong(END_TAG), tag.getLong(OCCURRENCE_TAG));
+    }
+
     private static boolean maintain(final WanderingTrader trader, final boolean checkStock) {
         if (!isFair(trader) || !(trader.level() instanceof ServerLevel level)) return false;
         long time = level.getServer().overworld().getDayTime();
         if (!level.dimension().equals(Level.OVERWORLD)
+                || !TraderCampData.hasFairVisit(level, trader.getUUID())
                 || time < trader.getPersistentData().getLong(START_TAG)
                 || time >= trader.getPersistentData().getLong(END_TAG)
                 || occurrenceEnded(level, trader.getPersistentData().getLong(OCCURRENCE_TAG))

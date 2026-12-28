@@ -16,7 +16,7 @@ final class VillageJobGoods {
             VillagerProfession.FLETCHER, goods("crossbow", "bow", "arrow", "spectral_arrow", "feather", "stick", "target", "tripwire_hook"),
             VillagerProfession.LEATHERWORKER, goods("leather", "leather_boots", "cauldron", "bucket", "string", "tripwire_hook",
                     "lead", "rabbit_foot", "globe_banner_pattern", "cold_sweat:sewing_table"),
-            VillagerProfession.LIBRARIAN, goods("book", "bookshelf", "enchanted_book", "writable_book", "paper", "lantern", "map", "name_tag"),
+            VillagerProfession.LIBRARIAN, goods("book", "bookshelf", "writable_book", "paper", "lantern", "map", "name_tag"),
             VillagerProfession.MASON, goods("bricks", "cobblestone_wall", "stone_bricks", "mossy_stone_bricks", "stonecutter",
                     "quartz_block", "terracotta", "decorated_pot", "obsidian", "create:cut_limestone", "create:cut_scoria"),
             VillagerProfession.SHEPHERD, goods("globe_banner_pattern", "shears", "string", "lead", "white_wool", "white_bed",

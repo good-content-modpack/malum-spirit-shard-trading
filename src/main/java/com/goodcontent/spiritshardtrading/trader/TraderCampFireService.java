@@ -6,7 +6,6 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.npc.WanderingTrader;
-import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
 
@@ -14,17 +13,18 @@ import net.minecraft.world.phys.AABB;
 final class TraderCampFireService {
     private TraderCampFireService() { }
     static void remove(ServerLevel level, TraderCampData camp, UUID trader) {
+        if (!camp.belongsTo(trader) || !level.dimension().location().toString().equals(camp.dimension())) return;
         BlockPos pos = camp.firePos();
         if (pos != null && level.hasChunkAt(pos)
                 && level.getBlockEntity(pos) instanceof SpiritCampfireBlockEntity fire && fire.ownedBy(trader)) {
-            level.setBlock(pos, Blocks.AIR.defaultBlockState(), 3);
+            level.removeBlock(pos, false); // restore any water that was added after placement
         }
-        camp.setFirePos(null);
+        if (pos != null) camp.setFirePos(null);
     }
     static void maintain(WanderingTrader trader) {
         if (!(trader.level() instanceof ServerLevel level) || !TraderCampService.isActiveScheduledTrader(trader)) return;
         TraderCampData camp = TraderCampData.forTrader(trader);
-        if (!camp.belongsTo(trader.getUUID())) return;
+        if (!camp.belongsTo(trader.getUUID()) || !level.dimension().location().toString().equals(camp.dimension())) return;
         if (!TraderCampService.hasReachedCamp(trader)) {
             if (camp.firePos() != null) remove(level, camp, trader.getUUID());
             return;
@@ -49,12 +49,13 @@ final class TraderCampFireService {
                     || !level.isEmptyBlock(pos) || !level.isEmptyBlock(pos.above())
                     || !level.getBlockState(pos.below()).isFaceSturdy(level, pos.below(), Direction.UP)
                     || !level.getFluidState(pos).isEmpty()
+                    || trader.getBoundingBox().intersects(new AABB(pos))
                     || !level.getEntities(trader, new AABB(pos)).isEmpty()) continue;
             BlockState fireState = SpiritCampfires.block(theme.spirit()).defaultBlockState()
                     .setValue(SpiritCampfireBlock.FACING, facing);
             if (!level.setBlock(pos, fireState, 3)) continue;
             if (!(level.getBlockEntity(pos) instanceof SpiritCampfireBlockEntity fire)) {
-                level.setBlock(pos, Blocks.AIR.defaultBlockState(), 3);
+                if (level.getBlockState(pos).is(fireState.getBlock())) level.removeBlock(pos, false);
                 continue;
             }
             fire.bind(trader);

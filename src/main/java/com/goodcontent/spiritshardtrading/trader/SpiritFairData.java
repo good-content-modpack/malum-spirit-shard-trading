@@ -75,4 +75,5 @@ public final class SpiritFairData extends SavedData {
 
     public WanderingTraderTheme nextTheme() { return WanderingTraderTheme.fromIndex(nextTheme); }
     public UUID successfulTrader() { return successfulTrader; }
+    long admittedOccurrence() { return admittedOccurrence; }
 }

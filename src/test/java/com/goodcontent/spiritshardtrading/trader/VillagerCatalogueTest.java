@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.goodcontent.spiritshardtrading.config.EconomyPolicy;
 import com.goodcontent.spiritshardtrading.spirit.SpiritKind;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -15,6 +16,24 @@ import net.minecraft.world.entity.npc.VillagerTrades;
 import org.junit.jupiter.api.Test;
 
 final class VillagerCatalogueTest {
+    @Test void onlyExplicitEmptyRecipeListCanBeReset() {
+        var saved = new net.minecraft.nbt.CompoundTag();
+        var offers = new net.minecraft.nbt.CompoundTag();
+        assertFalse(VillagerCatalogue.hasExplicitEmptyOffers(saved));
+        saved.put("Offers", offers);
+        assertFalse(VillagerCatalogue.hasExplicitEmptyOffers(saved));
+        offers.putString("Recipes", "not a list");
+        assertFalse(VillagerCatalogue.hasExplicitEmptyOffers(saved));
+        var recipes = new net.minecraft.nbt.ListTag();
+        offers.put("Recipes", recipes);
+        assertTrue(VillagerCatalogue.hasExplicitEmptyOffers(saved));
+        recipes.add(net.minecraft.nbt.StringTag.valueOf("not a merchant row"));
+        assertFalse(VillagerCatalogue.hasExplicitEmptyOffers(saved));
+        recipes.clear();
+        recipes.add(new net.minecraft.nbt.CompoundTag());
+        assertFalse(VillagerCatalogue.hasExplicitEmptyOffers(saved));
+    }
+
     @Test void forgeTradeEventHandlerIsRegisteredInProduction() throws Exception {
         String entrypoint = Files.readString(Path.of(
                 "src/main/java/com/goodcontent/spiritshardtrading/BetterSpiritCommerce.java"));
@@ -52,7 +71,9 @@ final class VillagerCatalogueTest {
                 case POWER, MOTION, ENDURANCE -> 2;
                 case RENEWAL, CONTROL -> 1;
             };
-            assertEquals(35 * sources + 1, trades.values().stream().mapToInt(List::size).sum(), kind.id());
+            assertEquals(35 * sources, trades.values().stream().mapToInt(List::size).sum(), kind.id());
+            assertEquals(EconomyPolicy.villagerRows(kind).stream().filter(row -> row.level() == 2).count(),
+                    trades.get(2).size(), "A surveyed map must not replace an apprentice goods draw");
         }
     }
 }

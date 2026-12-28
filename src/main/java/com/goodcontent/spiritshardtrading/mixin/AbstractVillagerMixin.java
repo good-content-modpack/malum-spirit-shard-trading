@@ -23,6 +23,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 @Mixin(AbstractVillager.class)
 abstract class AbstractVillagerMixin {
     @Shadow protected MerchantOffers offers;
+    @Unique private WanderingTraderCatalogue.SelectionCache spiritShardTrading$themedRows;
     @Shadow protected abstract void addOffersFromItemListings(
             MerchantOffers offers, VillagerTrades.ItemListing[] listings, int count);
 
@@ -42,16 +43,22 @@ abstract class AbstractVillagerMixin {
         AbstractVillager merchant = (AbstractVillager) (Object) this;
         MerchantOffers offers = callback.getReturnValue();
         boolean hadOffers = !offers.isEmpty();
+        if (merchant instanceof WanderingTrader trader
+                && trader.getPersistentData().contains(WanderingTraderVisits.THEME_TAG)) {
+            // Preserve spent quantities from legacy-currency rows while rebuilding;
+            // the subsequent currency filter still prohibits every retired payment.
+            if (spiritShardTrading$themedRows == null) spiritShardTrading$themedRows = new WanderingTraderCatalogue.SelectionCache();
+            WanderingTraderCatalogue.ensureThemedOffers(trader, offers, spiritShardTrading$themedRows);
+            VillageStarterOffer.ensurePresent(trader, offers);
+        }
         MerchantCurrencyPolicy.normalize(offers);
         if (PlagueDoctorCatalogue.isPlagueDoctor(merchant)) {
             PlagueDoctorCatalogue.ensureOffers(merchant, offers);
         }
-        if (merchant instanceof WanderingTrader trader
-                && trader.getPersistentData().contains(WanderingTraderVisits.THEME_TAG)) {
-            WanderingTraderCatalogue.ensureThemedOffers(trader, offers);
-            VillageStarterOffer.ensurePresent(trader, offers);
-        }
         if (merchant instanceof Villager villager && villager.level() instanceof ServerLevel) {
+            boolean authoredProfession = VillagerCatalogue.suppliesStock(villager.getVillagerData().getProfession());
+            offers.removeIf(offer -> !RenewableAcquisitionPolicy.allowsMerchant(merchant, offer.getResult())
+                    || authoredProfession && !VillagerCatalogue.usableBook(offer.getResult()));
             if (hadOffers && offers.isEmpty() && VillagerCatalogue.suppliesStock(villager.getVillagerData().getProfession())) {
                 // Loaded villagers may have only retired emerald offers. Do not seed the empty
                 // list that vanilla's updateTrades reads before filling a freshly hired novice.

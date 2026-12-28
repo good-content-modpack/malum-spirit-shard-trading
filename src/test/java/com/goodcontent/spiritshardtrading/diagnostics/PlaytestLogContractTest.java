@@ -9,9 +9,9 @@ import java.util.concurrent.atomic.AtomicLong;
 /** The same pure contract runs in each owning repository and can run via main without Minecraft. */
 public final class PlaytestLogContractTest {
     private static final class Capture implements PlaytestLog.Sink {
-        boolean debug = true, trace;
+        boolean info = true, debug = true, trace;
         final List<String> messages = new ArrayList<>();
-        public boolean enabled(String category, String level) { return level.equals("INFO") || (level.equals("TRACE") ? trace : debug); }
+        public boolean enabled(String category, String level) { return level.equals("INFO") ? info : level.equals("TRACE") ? trace : debug; }
         public void write(String category, String level, String message) { messages.add(level + " " + message); }
     }
     private static void check(boolean condition, String message) { if (!condition) throw new AssertionError(message); }
@@ -53,6 +53,13 @@ public final class PlaytestLogContractTest {
         String bounded = sink.messages.get(sink.messages.size() - 1);
         check(bounded.substring(bounded.indexOf("BC_PLAYTEST")).length() <= 2048, "record too long");
         check(bounded.contains("truncated=true"), "truncation not reported");
+        log.event("action", "quoted", "server", "accepted", "test", () -> PlaytestLog.fields("keep", 7, "long", "a \\😀\"".repeat(800)));
+        check(sink.messages.get(sink.messages.size() - 1).endsWith(" keep=7 truncated=true"), "partial quoted field retained");
+        log.event("a.b", "c", "server", "observed", "d", () -> "");
+        log.event("a", "b.c", "server", "observed", "d", () -> "");
+        log.reset("server");
+        String summary = sink.messages.get(sink.messages.size() - 1);
+        check(summary.contains(".category=a.b") && summary.contains(".event=b.c"), "ambiguous tuple merged");
     }
     @Test public void traceRequiresValidMatchingFocusAndExpiresWithoutRearming() {
         Capture sink = new Capture(); sink.trace = true;
@@ -62,6 +69,7 @@ public final class PlaytestLogContractTest {
         absent.trace("detail", "one", context, "observed", "focus", () -> { throw new AssertionError("absent focus evaluated"); });
         absent.trace("detail", "two", context, "observed", "focus", () -> "");
         check(sink.messages.size() == 1 && sink.messages.get(0).contains("focus_required"), "missing focus notice floods");
+        check(sink.messages.stream().noneMatch(s -> s.contains("subject=") || s.contains("pos=") || s.contains("dimension=") || s.contains("tick=")), "trace denial leaked context");
         Properties props = new Properties(); props.setProperty("bc.playtest.trace.test_mod.dimension", "minecraft:overworld");
         props.setProperty("bc.playtest.trace.test_mod.subject", context.subject());
         PlaytestLog focused = new PlaytestLog("test_mod", sink, now::get, props);
@@ -81,6 +89,28 @@ public final class PlaytestLogContractTest {
         props.remove("bc.playtest.trace.test_mod.subject");
         props.setProperty("bc.playtest.trace.test_mod.pos", "9999999999,0,0");
         check(!new PlaytestLog("test_mod", sink, now::get, props).traceEnabled("detail"), "overflowing block coordinate accepted");
+    }
+    @Test public void traceNoticeIsDeferredWhileStatusInfoIsDisabled() {
+        Capture sink = new Capture(); sink.trace = true; sink.info = false; sink.debug = false;
+        AtomicLong now = new AtomicLong();
+        PlaytestLog.Context match = new PlaytestLog.Context("server", "minecraft:overworld", 4, "", "1,2,3");
+        PlaytestLog absent = new PlaytestLog("test_mod", sink, now::get, new Properties());
+        check(!absent.traceEnabled("detail"), "unfocused trace accepted");
+        check(sink.messages.isEmpty(), "status emitted with INFO disabled");
+        sink.info = true;
+        absent.trace("detail", "probe", match, "observed", "read", () -> { throw new AssertionError("unfocused fields"); });
+        check(!absent.traceEnabled("detail") && sink.messages.size() == 1 && sink.messages.get(0).contains("focus_required"), "notice not delivered once after enabling INFO");
+        var props = new Properties(); props.setProperty("bc.playtest.trace.test_mod.dimension", "minecraft:overworld");
+        props.setProperty("bc.playtest.trace.test_mod.pos", match.pos());
+        var focused = new PlaytestLog("test_mod", sink, now::get, props);
+        focused.trace("detail", "match", match, "observed", "read", () -> "");
+        sink.info = false;
+        now.set(60_000_000_000L);
+        focused.trace("detail", "expired", match, "observed", "read", () -> { throw new AssertionError("expired fields"); });
+        check(sink.messages.size() == 2, "expiry emitted with INFO disabled");
+        sink.info = true;
+        check(!focused.traceEnabled("detail") && !focused.traceEnabled("detail") && sink.messages.size() == 3
+                && sink.messages.get(2).contains("trace_expired"), "expired notice not delivered once after enabling INFO");
     }
     @Test public void sourceIdentityIsBoundedAndRejectsOtherModsOrMalformedMetadata() {
         PlaytestLog log = new PlaytestLog("test_mod", new Capture(), () -> 0L, new Properties());
@@ -110,6 +140,7 @@ public final class PlaytestLogContractTest {
         tests.disabledIsLazyAndStatusIsExplicit(); tests.globalBudgetSummariesAndTeardownDoNotRearmAllowance();
         tests.boundedCardinalityEscapingAndLength(); tests.traceRequiresValidMatchingFocusAndExpiresWithoutRearming();
         tests.concurrentProducersShareOneBudget(); tests.sourceIdentityIsBoundedAndRejectsOtherModsOrMalformedMetadata();
-        System.out.println("PlaytestLog contract: 6 cases passed");
+        tests.traceNoticeIsDeferredWhileStatusInfoIsDisabled();
+        System.out.println("PlaytestLog contract: 7 cases passed");
     }
 }

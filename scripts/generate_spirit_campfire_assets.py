@@ -13,7 +13,8 @@ import zipfile
 ROOT = Path(__file__).resolve().parents[1]
 RES = ROOT / 'src/main/resources'
 ASSETS = RES / 'assets/spirit_shard_trading'
-KINDS = ('sacred', 'wicked', 'arcane', 'aerial', 'aqueous', 'earthen', 'infernal', 'tempo')
+# Only SpiritKind.values() register items, blocks and particles; retired aliases are not IDs.
+KINDS = ('power', 'motion', 'endurance', 'renewal', 'control')
 
 
 def put(path, data):

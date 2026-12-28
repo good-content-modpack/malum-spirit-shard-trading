@@ -100,13 +100,73 @@ final class CoinRecipeFilterTest {
                 && finalSource.contains("target = \"Ldev/latvian/mods/kubejs/recipe/RecipeJS;getOrCreateId()")
                 && finalSource.contains("ordinal = 0, shift = At.Shift.AFTER")
                 && finalSource.contains("ordinal = 1, shift = At.Shift.AFTER")
-                && finalSource.contains("json = CoinRecipeFilter.canonicalizeSerialized(json)"),
+                && finalSource.contains("CoinRecipeFilter.filterRecipe(id, json)")
+                && finalSource.contains("callback.setReturnValue(null)")
+                && finalSource.indexOf("betterContentEconomy$admitEffectiveRecipe(callback)")
+                < finalSource.lastIndexOf("betterContentEconomy$admitEffectiveRecipe(callback)"),
                 "Native final hook must preserve Kube generated IDs then normalize both serializer branches");
         assertTrue(incomingSource.contains("method = \"post\"")
                 && incomingSource.contains("argsOnly = true")
                 && incomingSource.contains("CoinRecipeFilter.filter(recipes)"));
         assertTrue(config.contains("\"KubeRecipeFinalMixin\"")
                 && config.contains("\"KubeRecipesEventMixin\""));
+    }
+
+    @Test void malformedCountsAreIsolatedWithoutTruncationOrCheapFallbacks() {
+        var badId = new ResourceLocation("example", "invalid_spirits");
+        var overflowId = new ResourceLocation("example", "overflow");
+        var goodId = new ResourceLocation("example", "good");
+        String prefix = "{\"type\":\"malum:spirit_infusion\",\"spirits\":";
+        var good = JsonParser.parseString(prefix + "[{\"type\":\"infernal\"}]}");
+        for (String bad : java.util.List.of("{\"type\":null}", "{\"type\":{}}", "{\"type\":\"infernal\",\"count\":1.5}",
+                "{\"type\":\"infernal\",\"count\":\"2\"}", "{\"type\":\"infernal\",\"count\":0}")) {
+            var overflow = JsonParser.parseString(prefix
+                    + "[{\"type\":\"arcane\",\"count\":2147483647},{\"type\":\"infernal\"}]}");
+            var result = CoinRecipeFilter.filter(Map.of(goodId, good, badId, JsonParser.parseString(prefix + "[" + bad + "]}"),
+                    overflowId, overflow));
+            assertEquals(java.util.Set.of(goodId), result.keySet());
+            assertEquals(1, result.get(goodId).getAsJsonObject().getAsJsonArray("spirits").get(0).getAsJsonObject().get("count").getAsInt());
+        }
+    }
+
+    @Test void conditionalRetirementPreservesSelectionOrderAndUnrelatedBranches() {
+        var id = new ResourceLocation("example", "conditional");
+        var original = JsonParser.parseString("""
+                {"type":"forge:conditional","recipes":[
+                  {"conditions":[{"type":"forge:false"}],"recipe":{"type":"malum:spirit_infusion","spirits":[{"type":null}]}},
+                  {"conditions":[],"recipe":{"type":"minecraft:smelting","result":"createdeco:gold_coinstack"}},
+                  {"conditions":[],"recipe":{"type":"minecraft:smelting","result":"minecraft:gold_ingot"}}
+                ]}
+                """);
+        var normalized = CoinRecipeFilter.filterRecipe(id, original).getAsJsonObject().getAsJsonArray("recipes");
+        var old = original.getAsJsonObject().getAsJsonArray("recipes");
+        assertEquals(3, normalized.size());
+        for (int i = 0; i < 2; i++) {
+            var branch = normalized.get(i).getAsJsonObject();
+            assertEquals(old.get(i).getAsJsonObject().get("conditions"), branch.get("conditions"));
+            var disabled = branch.getAsJsonObject("recipe");
+            assertEquals("forge:conditional", disabled.get("type").getAsString());
+            assertTrue(disabled.getAsJsonArray("recipes").isEmpty());
+        }
+        assertEquals(old.get(2), normalized.get(2));
+        var retired = new ResourceLocation("malum", "crude_scythe");
+        assertFalse(CoinRecipeFilter.filter(Map.of(retired, old.get(2).getAsJsonObject().get("recipe"))).containsKey(retired));
+    }
+
+    @Test void exactItemIdentityDoesNotRewriteTagsConditionsOrPlainData() {
+        var original = JsonParser.parseString("""
+                {"type":"example:mixer","inputs":[{"item":"malum:arcane_spirit","nbt":{"item":"malum:arcane_spirit"}},
+                {"tag":"malum:arcane_spirit"}],"conditions":[{"type":"example:condition","item":"malum:arcane_spirit"}],
+                "label":"malum:arcane_spirit","output":{"id":"malum:arcane_spirit"}}
+                """).getAsJsonObject();
+        var result = CoinRecipeFilter.canonicalizeSerialized(original);
+        var inputs = result.getAsJsonArray("inputs");
+        assertEquals("spirit_shard_trading:power_spirit", inputs.get(0).getAsJsonObject().get("item").getAsString());
+        assertEquals("spirit_shard_trading:power_spirit", result.getAsJsonObject("output").get("id").getAsString());
+        assertEquals(original.getAsJsonArray("inputs").get(0).getAsJsonObject().get("nbt"), inputs.get(0).getAsJsonObject().get("nbt"));
+        assertEquals(original.getAsJsonArray("inputs").get(1), inputs.get(1));
+        assertEquals(original.get("conditions"), result.get("conditions"));
+        assertEquals(original.get("label"), result.get("label"));
     }
 
     @Test void nestedNativeRecipeRequirementsMergeWithoutTouchingOtherSerializersOrChangingOutput() {

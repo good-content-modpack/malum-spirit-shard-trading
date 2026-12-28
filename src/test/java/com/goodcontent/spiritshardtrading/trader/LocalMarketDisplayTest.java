@@ -35,6 +35,41 @@ final class LocalMarketDisplayTest {
                 new ItemStack(Items.LANTERN));
     }
 
+    @Test void tinyLayoutsHideRowsAndWheelOnlyChangesRealPages() {
+        assertEquals(0, LocalMarketScreen.rowCapacity(304, 112));
+        assertEquals(0, LocalMarketScreen.rowCapacity(124, 224));
+        for (int height : new int[]{125, 224, 340}) {
+            int rows = LocalMarketScreen.rowCapacity(304, height);
+            assertTrue(rows > 0);
+            assertTrue(47 + rows * 48 - 2 < height - 26);
+        }
+        assertEquals(0, LocalMarketScreen.wheelPage(0, 1, -1));
+        assertEquals(0, LocalMarketScreen.wheelPage(0, 3, 1));
+        assertEquals(1, LocalMarketScreen.wheelPage(1, 3, 0));
+        assertEquals(2, LocalMarketScreen.wheelPage(1, 3, -1));
+        assertEquals(2, LocalMarketScreen.wheelPage(2, 3, -1));
+    }
+
+    @Test void selectedOfferDecoderUsesExactServerIndexDomain() {
+        for (int index : new int[]{-1, 0, 255, 256, Integer.MAX_VALUE}) {
+            FriendlyByteBuf wire = new FriendlyByteBuf(Unpooled.buffer());
+            try {
+                wire.writeVarInt(8);
+                wire.writeVarInt(index);
+                if (index == 0 || index == 255) assertEquals(index, LocalMarketNetwork.SelectedOffer.decode(wire).offerIndex());
+                else assertThrows(IllegalArgumentException.class, () -> LocalMarketNetwork.SelectedOffer.decode(wire));
+            } finally { wire.release(); }
+        }
+    }
+
+    @Test void programmaticQueryUsesTheSameEightyCharacterLimitAsTheWidget() {
+        String visible = " ".repeat(79) + "L";
+        String overlong = visible + "garbage";
+        assertEquals(visible, LocalMarketScreen.limitSearch(overlong));
+        assertTrue(LocalMarket.matches(row(), LocalMarketScreen.limitSearch(overlong)));
+        assertFalse(LocalMarket.matches(row(), overlong));
+    }
+
     @Test void searchesMerchantPaymentAndResultWithoutCaseSensitivity() {
         LocalMarket.Row row = row();
         assertTrue(LocalMarket.matches(row, " lantern "));
@@ -64,6 +99,41 @@ final class LocalMarketDisplayTest {
         assertEquals(3, decoded.rows().get(0).costA().getCount());
         assertEquals(Items.COPPER_INGOT, decoded.rows().get(0).costB().getItem());
         assertEquals(Items.LANTERN, decoded.rows().get(0).resultStack().getItem());
+    }
+
+    @Test void largeTaggedOffersSplitIntoBoundedPagesAndOversizedRowsAreOmitted() {
+        var validA = largeRow(200_000);
+        var validB = largeRow(200_000);
+        var oversized = largeRow(LocalMarketNetwork.PAGE_BYTES);
+        var pages = LocalMarketNetwork.snapshotPages(List.of(validA, oversized, validB, validA), false);
+        assertEquals(2, pages.size());
+        List<UUID> decodedIds = new ArrayList<>();
+        for (int index = 0; index < pages.size(); index++) {
+            FriendlyByteBuf buffer = new FriendlyByteBuf(Unpooled.buffer());
+            try {
+                LocalMarketNetwork.Snapshot.encode(pages.get(index), buffer);
+                assertTrue(buffer.readableBytes() < 512 * 1024);
+                var decoded = LocalMarketNetwork.Snapshot.decode(buffer);
+                assertEquals(index == 0, decoded.first());
+                assertEquals(index == 1, decoded.last());
+                assertTrue(decoded.omitted());
+                decoded.rows().forEach(row -> {
+                    decodedIds.add(row.merchant());
+                    assertEquals(200_000, row.resultStack().getOrCreateTag().getByteArray("fixture").length);
+                });
+            } finally {
+                buffer.release();
+            }
+        }
+        assertEquals(List.of(validA.merchant(), validB.merchant(), validA.merchant()), decodedIds);
+    }
+
+    private static LocalMarket.Row largeRow(int bytes) {
+        var first = row();
+        ItemStack result = new ItemStack(Items.DIAMOND_SWORD);
+        result.getOrCreateTag().putByteArray("fixture", new byte[bytes]);
+        return new LocalMarket.Row(first.merchant(), first.offerIndex(), first.merchantName(), first.x(), first.y(), first.z(),
+                first.payment(), first.result(), first.identity(), first.usesRemaining(), first.costA(), first.costB(), result);
     }
 
     @Test void selectedOfferPacketPreservesContainerAndIndex() {

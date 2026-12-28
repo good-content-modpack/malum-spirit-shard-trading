@@ -7,6 +7,13 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 class OutputPolicyRegistryTest {
+    @Test void transactionIgnoresEmptyOutputsButChecksEveryRealOutput() {
+        var policies = new OutputPolicyRegistry<String, String>(value -> value, String::isEmpty);
+        policies.register("provider", "allowed"::equals);
+        assertTrue(policies.commitIfAllowed(java.util.List.of("", "allowed", ""), () -> true));
+        assertFalse(policies.commitIfAllowed(java.util.List.of("", "allowed", "denied"), () -> fail("not permitted")));
+    }
+
     private static OutputPolicyRegistry<String,String> registry() { return new OutputPolicyRegistry<>(value -> value); }
     @Test void noProviderKeepsAllOutputsAndExistingTransactionsUnchanged() {
         var policies = registry(); var commits = new AtomicInteger();

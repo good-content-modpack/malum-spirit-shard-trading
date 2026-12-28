@@ -24,6 +24,16 @@ final class PlagueDoctorCatalogueTest {
         assertNotEquals(first, nextDay);
     }
 
+    @Test void aDeniedFirstResultIsReplacedRatherThanLeavingAnUnbuyableDailySlot() {
+        var original = PlagueDoctorCatalogue.selectRows(DOCTOR, 42L, ignored -> true);
+        var filtered = PlagueDoctorCatalogue.selectRows(DOCTOR, 42L, ignored -> true, row -> !row.equals(original.get(0)));
+        assertEquals(8, filtered.size());
+        assertEquals(original.subList(1, 8), filtered.subList(0, 7));
+        assertNotEquals(original.get(0), filtered.get(7));
+        assertTrue(PlagueDoctorCatalogue.isAuthoredDailyOffer(0, filtered.size(), PlagueDoctorCatalogue.VERSION,
+                42L, 42L, filtered, PlagueDoctorCatalogue.signature(original.get(1))));
+    }
+
     @Test void unavailableOptionalItemsAreSkippedWithoutDuplicates() {
         Set<ResourceLocation> availableResults = EconomyPolicy.plagueDoctorRows().stream().limit(3)
                 .map(row -> new ResourceLocation(row.result().id())).collect(Collectors.toSet());

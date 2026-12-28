@@ -8,7 +8,13 @@ import static org.junit.jupiter.api.Assertions.*;
 /** Source-wiring contracts complement pure policy tests; not native trade acceptance. */
 class RenewableAcquisitionSourceTest {
     private static String source(String relative) throws Exception {
-        return Files.readString(Path.of("src/main/java/com/goodcontent/spiritshardtrading/"+relative));
+        return normalizeNewlines(Files.readString(Path.of("src/main/java/com/goodcontent/spiritshardtrading/"+relative)));
+    }
+
+    private static String normalizeNewlines(String source) { return source.replace("\r\n", "\n").replace('\r', '\n'); }
+
+    @Test void crlfCheckoutPreservesSemanticSourceAssertion() {
+        assertEquals("first\nsecond\nthird", normalizeNewlines("first\r\nsecond\rthird"));
     }
     @Test void residentInterceptionIsRemovedButMerchantPolicyRemains() throws Exception {
         String main=source("BetterSpiritCommerce.java");
@@ -30,23 +36,35 @@ class RenewableAcquisitionSourceTest {
         assertTrue(slot.contains("@Override public boolean mayPickup"));
         assertTrue(slot.contains("@Inject(method = \"onTake\", at = @At(\"HEAD\")"));
         assertTrue(slot.contains("RenewableAcquisitionPolicy.allowsMerchant(merchant,offer.getResult()) && offer.take(first,second)"));
+        assertTrue(slot.contains("allowsMerchantPreview(merchant, offer, getItem())"));
+        assertFalse(slot.contains("allowsMerchant(merchant,result)"));
         assertFalse(slot.contains("@Mixin(MerchantOffer.class)"));
-        assertTrue(source("mixin/NpcMerchantMenuMixin.java").contains("@Inject(method = \"quickMoveStack\", at = @At(\"HEAD\")"));
-        assertTrue(source("mixin/NpcMerchantContainerMixin.java").contains("itemStacks.set(2,ItemStack.EMPTY); activeOffer = null; futureXp = 0"));
+        String menu = source("mixin/NpcMerchantMenuMixin.java");
+        assertTrue(menu.contains("@Inject(method = \"quickMoveStack\", at = @At(\"HEAD\")"));
+        assertTrue(menu.contains("ItemStack output = tradeContainer.getItem(2)"));
+        assertTrue(menu.contains("allowsMerchantPreview(trader, offer, output)"));
+        String preview = source("mixin/NpcMerchantContainerMixin.java");
+        assertTrue(preview.contains("itemStacks.set(2,ItemStack.EMPTY); activeOffer = null; futureXp = 0"));
+        assertTrue(preview.contains("@Inject(method = \"updateSellItem\", at = @At(value = \"INVOKE\","));
+        assertTrue(preview.contains("target = \"Lnet/minecraft/world/inventory/MerchantContainer;getItem(I)Lnet/minecraft/world/item/ItemStack;\""));
+        assertFalse(preview.contains("@At(\"RETURN\")"));
     }
     @Test void listingAndDailyGenerationGuardsDoNotResetPermittedWanderingStock() throws Exception {
         String main=source("mixin/AbstractVillagerMixin.java");
         int font=main.indexOf("ensureFontOfferIfAvailable("), finalGuard=main.lastIndexOf("offers.removeIf(");
         assertTrue(font>=0 && finalGuard>font);
-        assertTrue(main.indexOf("MerchantCurrencyPolicy.normalize(offers);")>=0);
+        int themed = main.indexOf("WanderingTraderCatalogue.ensureThemedOffers(trader, offers, spiritShardTrading$themedRows);");
+        assertTrue(themed >= 0 && main.indexOf("MerchantCurrencyPolicy.normalize(offers);") > themed);
         assertFalse(main.contains("ResidentRules"));
         String wandering=source("trader/WanderingTraderCatalogue.java");
-        int selected=wandering.indexOf("List<Row> selected = selectedRows(trader, spirit);");
         int guard=wandering.indexOf("offers.removeIf(offer -> !RenewableAcquisitionPolicy.allowsMerchant(trader, offer.getResult()))");
-        int check=wandering.indexOf("if (!hasSelectedCatalogue(offers, selected, payment)) {");
-        int rebuildCall=wandering.indexOf("rebuildPreservingUses(offers, selected, payment, spirit);");
-        assertTrue(selected>=0 && guard>selected && check>guard && rebuildCall>check);
-        assertTrue(wandering.contains("if (!hasSelectedCatalogue(offers, selected, payment)) {\n            rebuildPreservingUses(offers, selected, payment, spirit);"));
+        int invalidate=wandering.indexOf("if (removed && cache != null) cache.invalidate();");
+        int selected=wandering.indexOf("List<Row> selected =");
+        int check=wandering.indexOf("if (!hasSelectedCatalogue(offers, selected, payment, allowed, trader)) {");
+        int rebuildCall=wandering.indexOf("rebuildPreservingUses(offers, selected, payment, allowed, trader);");
+        assertTrue(guard>=0 && invalidate>guard && selected>invalidate && check>selected && rebuildCall>check);
+        assertTrue(wandering.contains("() -> selectedRows(trader, spirit))"));
+        assertTrue(wandering.contains("if (!hasSelectedCatalogue(offers, selected, payment, allowed, trader)) {\n            rebuildPreservingUses(offers, selected, payment, allowed, trader);"));
 
         int selectionStart=wandering.indexOf("static List<Row> selectedRows(");
         int outputStart=wandering.indexOf("private static ItemStack outputFor(");
@@ -79,6 +97,8 @@ class RenewableAcquisitionSourceTest {
         int cappedUses=rebuildBody.indexOf("Math.min(row.maxUses(), (spent + row.result().count() - 1) / row.result().count())");
         int newOffer=rebuildBody.indexOf("output, uses, row.maxUses(), row.xp()");
         assertTrue(spentMerge>=0 && clear>spentMerge && spentLookup>clear && cappedUses>spentLookup && newOffer>cappedUses);
-        assertTrue(source("trader/PlagueDoctorCatalogue.java").contains("!RenewableAcquisitionPolicy.allows(new ItemStack(result,row.result().count()))"));
+        String doctor = source("trader/PlagueDoctorCatalogue.java");
+        assertTrue(doctor.contains("return !output.isEmpty() && RenewableAcquisitionPolicy.allowsMerchant(doctor, output);"));
+        assertTrue(doctor.contains("candidates.stream().filter(eligible).limit(DAILY_OFFERS)"));
     }
 }

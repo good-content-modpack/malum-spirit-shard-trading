@@ -19,6 +19,7 @@ import net.minecraft.world.entity.npc.WanderingTrader;
 import net.minecraft.world.level.GameRules;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.storage.ServerLevelData;
+import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.event.entity.EntityJoinLevelEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 
@@ -40,10 +41,19 @@ public final class WanderingTraderVisits {
     @SubscribeEvent
     public static void onSpiritAcquired(final SpiritAcquiredEvent event) {
         final ServerPlayer player = event.getPlayer();
-        if (!player.isAlive() || player.isSpectator()) return;
+        if (!livingParticipant(player)) return;
         final ServerLevel overworld = player.serverLevel().getServer().overworld();
         SpiritCollectionHistory.get(overworld).record(player.getUUID(),
                 CurrencyIdentity.fromItemId(event.getSpiritId()), event.getCount(), overworld.getGameTime());
+    }
+
+    @SubscribeEvent
+    public static void pruneCollectionHistory(final TickEvent.ServerTickEvent event) {
+        if (event.phase != TickEvent.Phase.END) return;
+        final ServerLevel overworld = event.getServer().overworld();
+        final long gameTime = overworld.getGameTime();
+        // At most one global sweep per day; check periodically so a skipped boundary can retry.
+        if (gameTime % 1200 == 0) SpiritCollectionHistory.get(overworld).pruneExpired(gameTime);
     }
 
     static ServerPlayer collectionAnchor(final ServerLevel level, final WanderingTrader trader) {
@@ -52,7 +62,7 @@ public final class WanderingTraderVisits {
 
     static ServerPlayer collectionAnchor(final java.util.List<ServerPlayer> players, final WanderingTrader trader) {
         return players.stream()
-                .filter(player -> player.isAlive() && !player.isSpectator())
+                .filter(player -> eligibleAnchor(trader.level(), player))
                 .min(Comparator.comparingDouble((ServerPlayer player) -> player.distanceToSqr(trader))
                         .thenComparing(ServerPlayer::getUUID))
                 .orElse(null);
@@ -135,11 +145,8 @@ public final class WanderingTraderVisits {
             return null;
         }
 
-        final ServerPlayer anchor = level.players().stream().filter(player -> eligibleAnchor(level, player))
-                .filter(player -> player.distanceToSqr(trader) <= 256.0D * 256.0D)
-                .min(Comparator.comparingDouble((ServerPlayer player) -> player.distanceToSqr(trader))
-                        .thenComparing(ServerPlayer::getUUID)).orElse(null);
-        if (anchor == null) {
+        final ServerPlayer anchor = collectionAnchor(level, trader);
+        if (anchor == null || anchor.distanceToSqr(trader) > 256.0D * 256.0D) {
             visitOutcome(VisitOutcome.ANCHOR_MISSING, gameTime);
             return null;
         }
@@ -187,8 +194,16 @@ public final class WanderingTraderVisits {
         return eligible.isEmpty() ? null : eligible.get(level.random.nextInt(eligible.size()));
     }
 
-    static boolean eligibleAnchor(ServerLevel level, ServerPlayer player) {
-        return !player.isSpectator();
+    static boolean eligibleAnchor(Level level, ServerPlayer player) {
+        return player.level() == level && livingParticipant(player);
+    }
+
+    private static boolean livingParticipant(ServerPlayer player) {
+        return livingParticipant(player.isAlive(), player.isSpectator());
+    }
+
+    static boolean livingParticipant(boolean alive, boolean spectator) {
+        return alive && !spectator;
     }
 
     /** Exact native allocations, captured before Forge's cancellable insertion hook. */
@@ -224,6 +239,7 @@ public final class WanderingTraderVisits {
             final WanderingTraderTheme theme,
             final boolean replaceCustomName) {
         trader.getPersistentData().putString(THEME_TAG, theme.id());
+        ((TraderThemeSync) trader).spiritShardTrading$setThemeId(theme.id());
         if (replaceCustomName || !trader.hasCustomName()) {
             trader.setCustomName(theme.displayName());
             trader.setCustomNameVisible(false);

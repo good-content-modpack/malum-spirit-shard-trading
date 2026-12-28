@@ -21,8 +21,19 @@ public final class TraderCampPostItem extends BlockItem {
         super.appendHoverText(stack, level, tooltip, flag);
         CompoundTag tag = BlockItem.getBlockEntityData(stack);
         if (tag != null && tag.hasUUID(TraderCampPostBlockEntity.TRADER_TAG)) {
-            tooltip.add(Component.translatable("tooltip.spirit_shard_trading.trader_camp_post.linked")
-                    .withStyle(ChatFormatting.GRAY));
+            Level clock = level instanceof net.minecraft.server.level.ServerLevel server ? server.getServer().overworld()
+                    : level != null && level.dimension().equals(Level.OVERWORLD) ? level : null;
+            boolean expired = clock != null && expiredByClock(tag, clock.getGameTime(), clock.getDayTime());
+            tooltip.add(Component.translatable("tooltip.spirit_shard_trading.trader_camp_post." + (expired ? "expired" : "linked"))
+                    .withStyle(expired ? ChatFormatting.RED : ChatFormatting.GRAY));
         }
+    }
+
+    static boolean expiredByClock(CompoundTag binding, long gameTime, long overworldDayTime) {
+        boolean fair = binding.getBoolean("SpiritFair");
+        String key = fair ? "FairEnd" : "VisitExpiry";
+        if (!binding.contains(key, net.minecraft.nbt.Tag.TAG_LONG)) return false;
+        long end = binding.getLong(key);
+        return end > 0 && (fair ? overworldDayTime : gameTime) >= end;
     }
 }

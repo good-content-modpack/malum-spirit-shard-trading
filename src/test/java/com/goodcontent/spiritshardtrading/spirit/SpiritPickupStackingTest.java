@@ -3,11 +3,15 @@ package com.goodcontent.spiritshardtrading.spirit;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.goodcontent.spiritshardtrading.testutil.VanillaBootstrap;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
 final class SpiritPickupStackingTest {
+    @BeforeAll static void bootstrapItems() { VanillaBootstrap.initialize(); }
+
     @Test
     void groupedSpiritsBecomeOrdinaryStackableItemsAfterPickup() {
         ItemStack first = grouped();

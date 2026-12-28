@@ -84,6 +84,10 @@ public final class TraderCampPostBlockEntity extends BlockEntity {
         expireFairIfNeeded();
     }
 
+    void rememberFairWindow(TraderCampData camp) {
+        if (spiritFair && traderId != null && camp.belongsTo(traderId)) camp.setFairWindow(fairStart, fairEnd, fairOccurrence);
+    }
+
     boolean expireFairIfNeeded() {
         if (!(level instanceof net.minecraft.server.level.ServerLevel serverLevel)) return false;
         if (!spiritFair) {
@@ -101,31 +105,25 @@ public final class TraderCampPostBlockEntity extends BlockEntity {
     }
 
     public void retargetLinkedTrader() {
-        if (expireFairIfNeeded()) return;
-        if (!(level instanceof net.minecraft.server.level.ServerLevel serverLevel) || traderId == null) return;
-        if (!serverLevel.dimension().equals(Level.OVERWORLD)) {
-            traderId = null;
-            setChangedAndSync();
-            return;
-        }
+        if (!(level instanceof net.minecraft.server.level.ServerLevel serverLevel) || traderId == null
+                || !serverLevel.dimension().equals(Level.OVERWORLD) || expireFairIfNeeded()) return;
         Entity entity = serverLevel.getEntity(traderId);
-        if (entity == null) {
-            (spiritFair ? TraderCampData.fair(serverLevel, traderId) : TraderCampData.ordinary(serverLevel, traderId)).setTarget(traderId,
-                    serverLevel.dimension().location().toString(), worldPosition,
-                    getBlockState().getValue(TraderCampPostBlock.FACING));
-            return;
+        if (entity != null && (!(entity instanceof WanderingTrader trader) || !trader.isAlive()
+                || SpiritFairVisits.isFair(trader) != spiritFair || !TraderCampService.isActiveScheduledTrader(trader))) return;
+        TraderCampData camp = spiritFair ? TraderCampData.fair(serverLevel, traderId) : TraderCampData.ordinary(serverLevel, traderId);
+        String dimension = serverLevel.dimension().location().toString();
+        var facing = getBlockState().getValue(TraderCampPostBlock.FACING);
+        if (!camp.belongsTo(traderId) || !dimension.equals(camp.dimension())) return;
+        // The old position is meaningful only before setTarget changes the saved ownership.
+        if (!camp.targetPos().equals(worldPosition) || camp.facing() != facing) {
+            TraderCampFireService.remove(serverLevel, camp, traderId);
+            camp.setTarget(traderId, dimension, worldPosition, facing);
         }
-        if (!(entity instanceof WanderingTrader trader) || !trader.isAlive()
-                || !TraderCampService.isActiveScheduledTrader(trader)) {
-            traderId = null;
-            setChangedAndSync();
-            return;
+        if (entity instanceof WanderingTrader trader) {
+            TraderCampService.retarget(trader, worldPosition, facing);
+            var theme = WanderingTraderTheme.fromId(themeId);
+            bind(trader, theme == null ? WanderingTraderTheme.forUuid(trader.getUUID()) : theme);
         }
-        TraderCampData.forTrader(trader).setTarget(traderId, serverLevel.dimension().location().toString(),
-                worldPosition, getBlockState().getValue(TraderCampPostBlock.FACING));
-        TraderCampService.retarget(trader, worldPosition, getBlockState().getValue(TraderCampPostBlock.FACING));
-        bind(trader, WanderingTraderTheme.fromId(themeId) == null
-                ? WanderingTraderTheme.forUuid(trader.getUUID()) : WanderingTraderTheme.fromId(themeId));
     }
 
     @Override

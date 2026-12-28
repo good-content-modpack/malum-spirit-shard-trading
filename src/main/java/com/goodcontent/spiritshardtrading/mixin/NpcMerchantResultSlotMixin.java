@@ -1,6 +1,8 @@
 package com.goodcontent.spiritshardtrading.mixin;
 
 import com.goodcontent.spiritshardtrading.api.RenewableAcquisitionPolicy;
+import com.goodcontent.spiritshardtrading.trader.AuthoredMerchantStock;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.Container;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.MerchantContainer;
@@ -26,16 +28,23 @@ abstract class NpcMerchantResultSlotMixin extends Slot {
     private NpcMerchantResultSlotMixin(Container container, int slot, int x, int y) { super(container,slot,x,y); }
     private boolean betterCommerce$allowed() {
         var offer = slots.getActiveOffer();
-        return RenewableAcquisitionPolicy.allowsMerchant(merchant,offer == null ? getItem() : offer.getResult());
+        return RenewableAcquisitionPolicy.allowsMerchantPreview(merchant, offer, getItem());
     }
     @Override public boolean mayPickup(Player player) { return betterCommerce$allowed() && super.mayPickup(player); }
     @Inject(method = "remove", at = @At("HEAD"), cancellable = true)
     private void betterCommerce$beforeOutputRemoval(int amount, CallbackInfoReturnable<ItemStack> ci) {
-        if (!betterCommerce$allowed()) ci.setReturnValue(ItemStack.EMPTY);
+        Player buyer = merchant.getTradingPlayer();
+        if (!betterCommerce$allowed() || (buyer != null && buyer.level() instanceof ServerLevel level
+                && !AuthoredMerchantStock.canPickup(merchant, slots.getActiveOffer(), level))) {
+            ci.setReturnValue(ItemStack.EMPTY);
+        }
     }
     @Inject(method = "onTake", at = @At("HEAD"), cancellable = true)
     private void betterCommerce$beforeAchievementsAndPayment(Player player, ItemStack result, CallbackInfo ci) {
-        if (!betterCommerce$allowed() || !RenewableAcquisitionPolicy.allowsMerchant(merchant,result)) ci.cancel();
+        // Vanilla passes the empty or reduced SOURCE stack here on QUICK_MOVE.
+        // The actual delivered stack was checked before transfer, not at debit time.
+        var offer = slots.getActiveOffer();
+        if (offer != null && !RenewableAcquisitionPolicy.allowsMerchant(merchant, offer.getResult())) ci.cancel();
     }
     @Redirect(method = "onTake", at = @At(value = "INVOKE", target = "Lnet/minecraft/world/item/trading/MerchantOffer;take(Lnet/minecraft/world/item/ItemStack;Lnet/minecraft/world/item/ItemStack;)Z"), require = 2)
     private boolean betterCommerce$ownerAwarePayment(MerchantOffer offer, ItemStack first, ItemStack second) {

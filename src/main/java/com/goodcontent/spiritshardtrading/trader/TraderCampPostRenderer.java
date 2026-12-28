@@ -48,16 +48,15 @@ public final class TraderCampPostRenderer implements BlockEntityRenderer<TraderC
                 < (double) getViewDistance() * getViewDistance();
     }
 
-    private static int colorFor(final String theme) {
-        return switch (theme) {
-            case "wicked" -> 0xFF9D78C4;
-            case "arcane" -> 0xFF757FE0;
-            case "aerial" -> 0xFF8EC9E8;
-            case "aqueous" -> 0xFF54B9B1;
-            case "earthen" -> 0xFFB9895F;
-            case "infernal" -> 0xFFC75D4D;
-            case "tempo" -> 0xFFD8BE62;
-            default -> 0xFFF0E7CC;
+    static int colorFor(final String theme) {
+        WanderingTraderTheme resolved = WanderingTraderTheme.fromId(theme);
+        if (resolved == null) return 0xFFF0E7CC;
+        return switch (resolved) {
+            case POWER -> 0xFF757FE0;
+            case MOTION -> 0xFF8EC9E8;
+            case ENDURANCE -> 0xFF54B9B1;
+            case RENEWAL -> 0xFFF0E7CC;
+            case CONTROL -> 0xFF9D78C4;
         };
     }
 

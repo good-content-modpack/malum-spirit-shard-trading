@@ -9,6 +9,33 @@ import net.minecraft.util.RandomSource;
 import org.junit.jupiter.api.Test;
 
 final class SpiritCollectionHistoryTest {
+    @Test void rollbackDropsFutureBucketsBeforeRecordingCurrentPickup() {
+        var history = new SpiritCollectionHistory();
+        for (long day = 10; day < 20; day++) {
+            history.record(PLAYER, CurrencyIdentity.POWER, 99, day * SpiritCollectionHistory.DAY_TICKS);
+        }
+        long restored = 9 * SpiritCollectionHistory.DAY_TICKS;
+        history.record(PLAYER, CurrencyIdentity.POWER, 16, restored);
+        assertEquals(4.0, history.weights(PLAYER, restored)[CurrencyIdentity.POWER.ordinal()]);
+        assertEquals(4.0, history.weights(PLAYER, restored + 9 * SpiritCollectionHistory.DAY_TICKS)[CurrencyIdentity.POWER.ordinal()]);
+    }
+
+    @Test void dailyPruneRemovesInactivePlayerWithoutRemovingRecentBuckets() {
+        var history = new SpiritCollectionHistory();
+        var recent = UUID.randomUUID();
+        history.record(PLAYER, CurrencyIdentity.POWER, 8, 0);
+        history.record(recent, CurrencyIdentity.POWER, 9, SpiritCollectionHistory.DAY_TICKS);
+        history.setDirty(false);
+        history.pruneExpired(10 * SpiritCollectionHistory.DAY_TICKS);
+        assertTrue(history.isDirty());
+        var rows = history.save(new CompoundTag()).getList("Players", CompoundTag.TAG_COMPOUND);
+        assertEquals(1, rows.size());
+        assertEquals(recent, rows.getCompound(0).getUUID("Player"));
+        history.setDirty(false);
+        history.pruneExpired(10 * SpiritCollectionHistory.DAY_TICKS + 1200);
+        assertFalse(history.isDirty());
+    }
+
     private static final UUID PLAYER = new UUID(0, 1);
     private static final UUID OTHER = new UUID(0, 2);
 

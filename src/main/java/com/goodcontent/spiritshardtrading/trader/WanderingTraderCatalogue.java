@@ -8,10 +8,10 @@ import com.goodcontent.spiritshardtrading.spirit.SpiritKind;
 import com.goodcontent.timedexpeditions.trade.DimensionalFontMapTrades;
 import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import net.minecraft.nbt.Tag;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Entity;
@@ -20,6 +20,7 @@ import net.minecraft.world.entity.npc.WanderingTrader;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.item.MapItem;
 import net.minecraft.world.item.trading.MerchantOffer;
 import net.minecraft.world.item.trading.MerchantOffers;
 import net.minecraftforge.event.village.WandererTradesEvent;
@@ -39,17 +40,48 @@ public final class WanderingTraderCatalogue {
         event.getRareTrades().add(new BootstrapListing());
     }
 
+    /** Owned by one trader. Revalidate current policy on the next tick or a stock/theme change. */
+    public static final class SelectionCache {
+        private Object level;
+        private long tick;
+        private java.util.UUID trader;
+        private SpiritKind kind;
+        private List<Row> rows;
+
+        List<Row> select(Object level, long tick, java.util.UUID trader, SpiritKind kind, java.util.function.Supplier<List<Row>> resolve) {
+            if (rows == null || this.level != level || this.tick != tick || !trader.equals(this.trader) || this.kind != kind) {
+                rows = List.copyOf(resolve.get());
+                this.level = level;
+                this.tick = tick;
+                this.trader = trader;
+                this.kind = kind;
+            }
+            return rows;
+        }
+
+        void invalidate() { rows = null; }
+    }
+
     public static void ensureThemedOffers(final WanderingTrader trader, final MerchantOffers offers) {
+        ensureThemedOffers(trader, offers, null);
+    }
+
+    public static void ensureThemedOffers(WanderingTrader trader, MerchantOffers offers, SelectionCache cache) {
         WanderingTraderTheme theme = WanderingTraderTheme.fromId(
                 trader.getPersistentData().getString(WanderingTraderVisits.THEME_TAG));
         if (theme == null) theme = WanderingTraderTheme.forUuid(trader.getUUID());
         SpiritKind spirit = theme.spirit();
         Item payment = CurrencyItems.item(theme.currencyIdentity()).get();
-        List<Row> selected = selectedRows(trader, spirit);
-        offers.removeIf(offer -> !RenewableAcquisitionPolicy.allowsMerchant(trader, offer.getResult()));
-        if (!hasSelectedCatalogue(offers, selected, payment)) {
-            rebuildPreservingUses(offers, selected, payment, spirit);
+        Set<String> allowed = FontTradeAffinity.destinations(spirit);
+        boolean removed = offers.removeIf(offer -> !RenewableAcquisitionPolicy.allowsMerchant(trader, offer.getResult()));
+        if (removed && cache != null) cache.invalidate();
+        List<Row> selected = cache != null && trader.level() instanceof ServerLevel level
+                ? cache.select(level, level.getGameTime(), trader.getUUID(), spirit, () -> selectedRows(trader, spirit))
+                : selectedRows(trader, spirit);
+        if (!hasSelectedCatalogue(offers, selected, payment, allowed, trader)) {
+            rebuildPreservingUses(offers, selected, payment, allowed, trader);
         }
+        VillageStarterOffer.normalize(offers, payment, VillagerCatalogue.professionId(spirit), false);
         appendFontOfferIfAvailable(trader, offers, payment, spirit);
     }
 
@@ -79,16 +111,17 @@ public final class WanderingTraderCatalogue {
     }
 
     private static boolean hasSelectedCatalogue(final MerchantOffers offers, final List<Row> selected,
-                                                 final Item payment) {
+                                                 final Item payment, final Set<String> allowed,
+                                                 final WanderingTrader trader) {
         Map<ResourceLocation, Row> remaining = new HashMap<>();
         for (Row row : selected) remaining.put(new ResourceLocation(row.result().id()), row);
         boolean egg = false, map = false;
         for (MerchantOffer offer : offers) {
             if (offer.getResult().is(Items.VILLAGER_SPAWN_EGG)) {
-                if (egg || !offer.getBaseCostA().is(payment)) return false;
+                if (egg) return false;
                 egg = true;
-            } else if (isFontMapOffer(offer)) {
-                if (map || !offer.getBaseCostA().is(payment)) return false;
+            } else if (hasFontMarker(offer)) {
+                if (map || !preservableFontOffer(offer, payment, allowed, trader)) return false;
                 map = true;
             } else {
                 Row row = remaining.remove(ForgeRegistries.ITEMS.getKey(offer.getResult().getItem()));
@@ -109,22 +142,18 @@ public final class WanderingTraderCatalogue {
 
     /** Also carries already-spent units when migrating old menus or repairing foreign listings. */
     private static void rebuildPreservingUses(final MerchantOffers offers, final List<Row> selected,
-                                              final Item payment, final SpiritKind spirit) {
+                                              final Item payment, final Set<String> allowed,
+                                              final WanderingTrader trader) {
         Map<ResourceLocation, Long> spentUnits = new HashMap<>();
         List<MerchantOffer> special = new ArrayList<>();
-        String profession = VillagerCatalogue.professionId(spirit);
-        Set<ResourceLocation> specialItems = new HashSet<>();
+        MerchantOffer map = null;
         for (MerchantOffer old : offers) {
             ResourceLocation id = ForgeRegistries.ITEMS.getKey(old.getResult().getItem());
             if (old.getResult().is(Items.VILLAGER_SPAWN_EGG)) {
-                var tag = old.getResult().getTag();
-                if (old.getBaseCostA().is(payment) && tag != null && profession.equals(
-                        tag.getCompound("EntityTag").getCompound("VillagerData").getString("profession"))
-                        && specialItems.add(id)) special.add(old);
-            } else if (isFontMapOffer(old)) {
-                if (old.getBaseCostA().is(payment) && special.stream().noneMatch(WanderingTraderCatalogue::isFontMapOffer)) {
-                    special.add(old);
-                }
+                special.add(old); // canonicalized together afterward, preserving any spent use
+            } else if (hasFontMarker(old)) {
+                if (preservableFontOffer(old, payment, allowed, trader)
+                        && (map == null || map.getUses() < old.getUses())) map = old;
             } else if (id != null) {
                 spentUnits.merge(id, (long) Math.max(0, old.getUses()) * old.getResult().getCount(), Long::sum);
             }
@@ -140,6 +169,7 @@ public final class WanderingTraderCatalogue {
             offers.add(offer);
         }
         offers.addAll(special);
+        if (map != null) offers.add(map);
     }
 
     /** Adds a genuine surveyed Font map without rebuilding/resetting selected goods. */
@@ -148,24 +178,38 @@ public final class WanderingTraderCatalogue {
         if (payment == null || !(trader.level() instanceof ServerLevel level)) return false;
         Set<String> allowed = FontTradeAffinity.destinations(spirit);
         DimensionalFontMapTrades.setSellerDefinitionIds(trader.getPersistentData(), allowed);
-        if (offers.stream().anyMatch(WanderingTraderCatalogue::isFontMapOffer)) return false;
+        if (offers.stream().anyMatch(offer -> preservableFontOffer(offer, payment, allowed, trader))) return false;
         Set<String> soldTypes = DimensionalFontMapTrades.soldDefinitionIds(trader.getPersistentData());
         MerchantOffer mapOffer = DimensionalFontMapTrades.authoredSellerOffer(
                 level, trader.blockPosition(), 6, payment, soldTypes, allowed);
         return mapOffer != null && RenewableAcquisitionPolicy.allowsMerchant(trader, mapOffer.getResult())
-                && appendFontOffer(offers, mapOffer);
+                && appendFontOffer(offers, mapOffer, allowed);
     }
 
-    static boolean appendFontOffer(final MerchantOffers offers, final MerchantOffer mapOffer) {
-        if (mapOffer == null || isFontMapOffer(mapOffer)
-                && offers.stream().anyMatch(WanderingTraderCatalogue::isFontMapOffer)) return false;
+    static boolean appendFontOffer(MerchantOffers offers, MerchantOffer mapOffer, Set<String> allowed) {
+        if (mapOffer == null || !isFontMapOffer(mapOffer, allowed)
+                || offers.stream().anyMatch(offer -> isFontMapOffer(offer, allowed))) return false;
         offers.add(mapOffer);
         return true;
     }
 
-    private static boolean isFontMapOffer(final MerchantOffer offer) {
-        return offer.getResult().getTag() != null
-                && offer.getResult().getTag().contains("timed_expeditions:font_definition_id");
+    private static final String FONT_DEFINITION = "timed_expeditions:font_definition_id";
+
+    private static boolean hasFontMarker(MerchantOffer offer) {
+        return offer.getResult().getTag() != null && offer.getResult().getTag().contains(FONT_DEFINITION);
+    }
+
+    static boolean isFontMapOffer(MerchantOffer offer, Set<String> allowed) {
+        ItemStack result = offer.getResult();
+        var tag = result.getTag();
+        return result.is(Items.FILLED_MAP) && tag != null && tag.contains("map", Tag.TAG_INT)
+                && tag.contains(FONT_DEFINITION, Tag.TAG_STRING) && !tag.getString(FONT_DEFINITION).isBlank()
+                && allowed.contains(tag.getString(FONT_DEFINITION));
+    }
+
+    private static boolean preservableFontOffer(MerchantOffer offer, Item payment, Set<String> allowed, WanderingTrader trader) {
+        return offer.getBaseCostA().is(payment) && isFontMapOffer(offer, allowed)
+                && MapItem.getSavedData(offer.getResult(), trader.level()) != null;
     }
 
     public static int themeCount() { return WanderingTraderTheme.values().length; }

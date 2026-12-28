@@ -1,6 +1,7 @@
 import java.util.zip.ZipFile
-import java.util.UUID
 import java.nio.file.Files
+import java.nio.file.StandardCopyOption
+import java.util.UUID
 import java.nio.file.StandardOpenOption
 
 plugins {
@@ -181,7 +182,10 @@ fun org.gradle.api.artifacts.dsl.RepositoryHandler.localProviderRepository(
     // group-wide exclusiveContent rule: ForgeGradle must still resolve its
     // generated *_mapped_* coordinates from its own local deobfuscation repo.
     withType(org.gradle.api.artifacts.repositories.MavenArtifactRepository::class.java).configureEach {
-        if (url.scheme in listOf("http", "https")) content { excludeGroup(providerGroup) }
+        if (url?.scheme != "file") content { excludeGroup(providerGroup) }
+    }
+    withType(org.gradle.api.artifacts.repositories.IvyArtifactRepository::class.java).configureEach {
+        if (url?.scheme != "file") content { excludeGroup(providerGroup) }
     }
     ivy {
         name = repositoryName
@@ -270,32 +274,39 @@ dependencies {
 }
 
 tasks.named<Jar>("jar") {
+    destinationDirectory.set(layout.buildDirectory.dir("intermediates/devJar"))
     finalizedBy("reobfJar")
 }
 
-val stageRuntimeJar by tasks.registering(Copy::class) {
+val stageRuntimeJar by tasks.registering {
     group = "build"
-    description = "Stages the reobfuscated runtime jar into build/libs using the canonical release filename."
+    description = "Validates and stages the reobfuscated runtime jar under its canonical release filename."
     dependsOn(tasks.named("reobfJar"))
     mustRunAfter(tasks.named("jarJar"))
     mustRunAfter(tasks.named("reobfJarJar"))
-    from(layout.buildDirectory.file("reobfJar/output.jar"))
-    into(layout.buildDirectory.dir("libs"))
-    rename { "${base.archivesName.get()}-$version.jar" }
+    val required = layout.buildDirectory.file("reobfJar/output.jar")
+    val target = layout.buildDirectory.file("libs/${base.archivesName.get()}-$version.jar")
+    inputs.file(required)
+    outputs.file(target)
     doLast {
-        val staged = layout.buildDirectory.file("libs/${base.archivesName.get()}-$version.jar").get().asFile
-        ZipFile(staged).use { zip ->
-            check(zip.getEntry("spirit_shard_trading.refmap.json") != null) {
-                "staged Spirit Commerce JAR lacks its production mixin refmap: $staged"
+        val runtime = required.get().asFile
+        val output = target.get().asFile.toPath()
+        Files.createDirectories(output.parent)
+        val temp = Files.createTempFile(output.parent, ".spirit-runtime-", ".jar")
+        try {
+            Files.copy(runtime.toPath(), temp, StandardCopyOption.REPLACE_EXISTING)
+            ZipFile(temp.toFile()).use { zip ->
+                check(zip.entries().toList().count { it.name == "spirit_shard_trading.refmap.json" } == 1) {
+                    "Reobfuscated Spirit Commerce JAR must have exactly one production mixin refmap: $runtime"
+                }
+                val nativeOnly = malumAdvancementFixes.mapTo(mutableSetOf()) { "data/malum/advancements/recipes/$it.json" }
+                nativeOnly.add("data/malum/recipes/create/crushing/crush_rare_earths.json")
+                check(zip.entries().toList().none {
+                    it.name in nativeOnly || it.name.startsWith("com/goodcontent/spiritshardtrading/nativefixture/")
+                }) { "Native-only pack fixes leaked into the production Commerce JAR" }
             }
-        }
-        val runtime = destinationDir.resolve("${base.archivesName.get()}-$version.jar")
-        val profileOnly = zipTree(runtime).matching {
-            include(malumAdvancementFixes.map { "data/malum/advancements/recipes/$it.json" })
-            include("data/malum/recipes/create/crushing/crush_rare_earths.json")
-            include("com/goodcontent/spiritshardtrading/nativefixture/**")
-        }
-        check(profileOnly.isEmpty) { "Native-only pack fixes leaked into the production Commerce JAR" }
+            Files.move(temp, output, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
+        } finally { Files.deleteIfExists(temp) }
     }
 }
 

@@ -21,6 +21,7 @@ import net.minecraft.world.entity.npc.WanderingTrader;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.RegisterCommandsEvent;
+import net.minecraftforge.event.server.ServerStoppedEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.network.NetworkDirection;
@@ -36,8 +37,13 @@ public final class CampVisualHarness {
             .named(ResourceLocation.fromNamespaceAndPath(MOD_ID, "capture"))
             .networkProtocolVersion(() -> "1")
             .clientAcceptedVersions("1"::equals).serverAcceptedVersions("1"::equals).simpleChannel();
-    private static BlockPos origin;
-    private static int floorY;
+    private record Scene(ServerLevel level, BlockPos origin) {}
+    private static Scene ready;
+
+    @SubscribeEvent
+    public void stopped(ServerStoppedEvent event) {
+        if (ready != null && ready.level().getServer() == event.getServer()) ready = null;
+    }
 
     public CampVisualHarness() {
         CHANNEL.messageBuilder(CapturePacket.class, 0, NetworkDirection.PLAY_TO_CLIENT)
@@ -82,6 +88,10 @@ public final class CampVisualHarness {
             player.sendSystemMessage(Component.literal("Camp scene requires an explicitly authorized disposable visual world; see the visual harness instructions."));
             return 0;
         }
+        if (!player.isSpectator()) {
+            player.sendSystemMessage(Component.literal("Put the visual observer in spectator mode before preparing a scene."));
+            return 0;
+        }
         // Identical authored scene coordinates for baseline/candidate and repeated views.
         BlockPos sceneOrigin = new BlockPos(0, 81, 0);
         BlockPos floorMin = sceneOrigin.offset(-2, -1, -2);
@@ -109,8 +119,9 @@ public final class CampVisualHarness {
             player.sendSystemMessage(Component.literal("Camp scene overlaps an unrelated block entity at " + pos.toShortString()));
             return 0;
         }
-        origin = sceneOrigin;
-        floorY = sceneOrigin.getY() - 1;
+        ready = null;
+        BlockPos origin = sceneOrigin;
+        int floorY = sceneOrigin.getY() - 1;
         level.getGameRules().getRule(net.minecraft.world.level.GameRules.RULE_DAYLIGHT).set(false, level.getServer());
         level.getGameRules().getRule(net.minecraft.world.level.GameRules.RULE_WEATHER_CYCLE).set(false, level.getServer());
         level.setDayTime(variant.equals("night") ? 18000L : 6000L);
@@ -161,18 +172,21 @@ public final class CampVisualHarness {
             }
             trader.setNoAi(true);
         }
-        player.setNoGravity(true);
+        ready = new Scene(level, sceneOrigin);
         view(player, "overview");
         player.sendSystemMessage(Component.literal("Camp scene ready. Capture overview, profile, and detail views with /campvisual capture."));
         return 1;
     }
 
     private static int view(final ServerPlayer player, final String angle) {
-        if (origin == null || !player.serverLevel().dimension().equals(net.minecraft.world.level.Level.OVERWORLD)
-                || !VisualCampFixture.authorizedWorld(player.serverLevel())) {
+        Scene scene = ready;
+        if (scene == null || scene.level() != player.serverLevel() || !VisualCampFixture.authorizedWorld(scene.level())) {
             player.sendSystemMessage(Component.literal("Run /campvisual prepare in the authorized disposable visual world first."));
             return 0;
         }
+        if (!player.isSpectator()) return 0;
+        BlockPos origin = scene.origin();
+        int floorY = origin.getY() - 1;
         double x;
         double y;
         double z;
@@ -205,12 +219,11 @@ public final class CampVisualHarness {
             }
         }
         player.connection.teleport(x, y, z, yaw, pitch);
-        player.setNoGravity(true);
         return 1;
     }
 
     private static int capture(final ServerPlayer player, final String name) {
-        if (!name.matches("[a-z0-9-]{1,60}")) {
+        if (!VisualCaptureNames.camp(name)) {
             player.sendSystemMessage(Component.literal("Capture name must use lowercase letters, digits and hyphens (max 60)."));
             return 0;
         }
@@ -224,12 +237,15 @@ public final class CampVisualHarness {
             buffer.writeUtf(packet.name(), 64);
         }
         private static CapturePacket decode(final FriendlyByteBuf buffer) {
-            return new CapturePacket(buffer.readUtf(64));
+            String name = buffer.readUtf(60);
+            if (!VisualCaptureNames.camp(name)) throw new IllegalArgumentException("Invalid camp capture name");
+            return new CapturePacket(name);
         }
         private static void handle(final CapturePacket packet,
                                    final java.util.function.Supplier<net.minecraftforge.network.NetworkEvent.Context> context) {
-            context.get().setPacketHandled(true);
-            CampVisualScreenshot.request(packet.name());
+            var packetContext = context.get();
+            packetContext.setPacketHandled(true);
+            CampVisualScreenshot.request(packetContext.getNetworkManager(), packet.name());
         }
     }
 }

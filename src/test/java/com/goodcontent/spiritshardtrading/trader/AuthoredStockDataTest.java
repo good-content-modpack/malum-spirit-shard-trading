@@ -159,7 +159,12 @@ final class AuthoredStockDataTest {
     @Test void versionOnePreservesExplicitlyExhaustedCommodityKeys() {
         CompoundTag legacy = new CompoundTag();
         legacy.putInt("minecraft:emerald#9:unknown#0=>minecraft:diamond#1", 0);
-        assertTrue(AuthoredStockLedger.migrateOfferKeys(legacy).contains("minecraft:diamond"));
+        legacy.putInt("minecraft:gold_ingot#3:unknown#0=>minecraft:diamond#bad", 100);
+        legacy.putInt("minecraft:gold_ingot#3:unknown#0=>minecraft:diamond#0", 100);
+        legacy.putInt("minecraft:gold_ingot#3:unknown#0=>minecraft:diamond#2147483648", 100);
+        var migratedLedger = AuthoredStockLedger.migrateOfferKeys(legacy);
+        assertTrue(migratedLedger.contains("minecraft:diamond"));
+        assertEquals(0, migratedLedger.remaining("minecraft:diamond"));
         CompoundTag old = new CompoundTag();
         old.putInt("version", 1);
         old.put("stock", legacy);

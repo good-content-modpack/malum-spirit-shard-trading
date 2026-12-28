@@ -42,8 +42,12 @@ public final class TraderCampPostBlock extends BaseEntityBlock {
         builder.add(FACING);
     }
 
+    @Nullable
     @Override
     public BlockState getStateForPlacement(final BlockPlaceContext context) {
+        var binding = BlockItem.getBlockEntityData(context.getItemInHand());
+        boolean linked = binding != null && binding.hasUUID(TraderCampPostBlockEntity.TRADER_TAG);
+        if (linked && !context.getLevel().dimension().equals(Level.OVERWORLD)) return null;
         return defaultBlockState().setValue(FACING, context.getHorizontalDirection());
     }
 
@@ -61,6 +65,15 @@ public final class TraderCampPostBlock extends BaseEntityBlock {
     @Override
     public boolean canSurvive(final BlockState state, final LevelReader level, final BlockPos pos) {
         return level.getBlockState(pos.below()).isFaceSturdy(level, pos.below(), Direction.UP);
+    }
+
+    @Override
+    public BlockState updateShape(BlockState state, Direction direction, BlockState neighbor,
+                                  net.minecraft.world.level.LevelAccessor level, BlockPos pos, BlockPos neighborPos) {
+        if (direction == Direction.DOWN && !canSurvive(state, level, pos)) {
+            return net.minecraft.world.level.block.Blocks.AIR.defaultBlockState();
+        }
+        return super.updateShape(state, direction, neighbor, level, pos, neighborPos);
     }
 
     @Nullable
@@ -84,8 +97,9 @@ public final class TraderCampPostBlock extends BaseEntityBlock {
     public void setPlacedBy(final Level level, final BlockPos pos, final BlockState state,
                             @Nullable final net.minecraft.world.entity.LivingEntity placer, final ItemStack stack) {
         super.setPlacedBy(level, pos, state, placer, stack);
-        if (!level.isClientSide && level.getBlockEntity(pos) instanceof TraderCampPostBlockEntity post) {
-            post.retargetLinkedTrader();
+        if (level instanceof net.minecraft.server.level.ServerLevel serverLevel
+                && level.getBlockEntity(pos) instanceof TraderCampPostBlockEntity post && post.traderId() != null) {
+            TraderCampService.deferPlacedPost(serverLevel, pos, post);
         }
     }
 }

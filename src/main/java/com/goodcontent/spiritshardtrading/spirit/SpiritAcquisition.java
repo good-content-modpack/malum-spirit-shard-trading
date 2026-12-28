@@ -13,6 +13,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Function;
+import java.util.function.Predicate;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
@@ -71,9 +72,9 @@ public final class SpiritAcquisition {
             return;
         }
         if (!drops.isEmpty()) {
-            releaseGroupedSpirits(drops, victim, recipient);
+            List<ItemStack> released = releaseGroupedSpirits(drops, victim, recipient);
             Map<CurrencyIdentity, Integer> acquired = new EnumMap<>(CurrencyIdentity.class);
-            for (ItemStack stack : drops) {
+            for (ItemStack stack : released) {
                 CurrencyIdentity identity = CurrencyIdentity.fromItemId(ForgeRegistries.ITEMS.getKey(stack.getItem()));
                 if (identity != null) acquired.merge(identity, stack.getCount(), Integer::sum);
             }
@@ -146,24 +147,34 @@ public final class SpiritAcquisition {
         UnsafeGroupedDrops(String message) { super(message); }
     }
 
-    static void releaseGroupedSpirits(final List<ItemStack> drops, final LivingEntity victim,
-                                      final ServerPlayer recipient) {
+    static List<ItemStack> releaseGroupedSpirits(final List<ItemStack> drops, final LivingEntity victim,
+                                                final ServerPlayer recipient) {
         Level level = victim.level();
         double x = victim.getX();
         double y = victim.getY() + victim.getBbHeight() / 2.0;
         double z = victim.getZ();
-        for (ItemStack stack : drops) {
-            if (stack.isEmpty()) continue;
+        List<ItemStack> released = acceptedSpawns(drops, stack -> {
             double vx = (level.random.nextDouble() - 0.5) * 0.3;
             double vz = (level.random.nextDouble() - 0.5) * 0.3;
             ItemStack grouped = stack.copy();
             // Malum reduces untagged spirits to a single default item even when given a stack.
             grouped.getOrCreateTag().putBoolean(GROUPED_PICKUP_MARKER, true);
-            level.addFreshEntity(new SpiritItemEntity(level, recipient.getUUID(), grouped,
+            return level.addFreshEntity(new SpiritItemEntity(level, recipient.getUUID(), grouped,
                     x, y, z, vx, 0.055, vz));
+        });
+        if (!released.isEmpty()) {
+            level.playSound(null, x, y, z, SoundRegistry.SOUL_SHATTER.get(), SoundSource.PLAYERS,
+                    1.0F, 0.7F + level.random.nextFloat() * 0.4F);
         }
-        level.playSound(null, x, y, z, SoundRegistry.SOUL_SHATTER.get(), SoundSource.PLAYERS,
-                1.0F, 0.7F + level.random.nextFloat() * 0.4F);
+        return released;
+    }
+
+    static List<ItemStack> acceptedSpawns(List<ItemStack> drops, Predicate<ItemStack> spawn) {
+        List<ItemStack> released = new ArrayList<>();
+        for (ItemStack stack : drops) {
+            if (!stack.isEmpty() && spawn.test(stack)) released.add(stack);
+        }
+        return released;
     }
 
     public static void removeGroupedPickupMarker(ItemStack stack) {

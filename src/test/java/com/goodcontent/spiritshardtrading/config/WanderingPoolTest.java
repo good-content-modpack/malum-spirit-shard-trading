@@ -92,6 +92,30 @@ final class WanderingPoolTest {
                 new WanderingPool.Document(WanderingPool.SCHEMA, original.rows(), List.of())));
     }
 
+    @Test void rejectsUnqualifiedFiniteItemEvenIfBothRowsUseTheSameAlias() {
+        var original = document();
+        var alias = replaceFiniteId(original, "minecraft:clock", "clock");
+        assertThrows(IllegalArgumentException.class, () -> WanderingPool.validate(alias));
+    }
+
+    @Test void rejectsUtilityThatCollidesWithMergedCampfireAfterProjection() {
+        var original = document();
+        var collision = replaceFiniteId(original, "create:cogwheel", "spirit_shard_trading:power_campfire");
+        var error = assertThrows(IllegalArgumentException.class, () -> WanderingPool.validate(collision));
+        assertTrue(error.getMessage().contains("after theme projection"));
+    }
+
+    private WanderingPool.Document replaceFiniteId(WanderingPool.Document original, String prior, String replacement) {
+        var rows = original.rows().stream().map(row -> row.result().id().equals(prior)
+                ? new Row(row.id(), row.spirit(), row.bucket(), row.cost(), new EconomyPolicy.StackSpec(replacement, row.result().count()),
+                    row.maxUses(), row.xp(), row.renewable()) : row).toList();
+        var ceilings = original.commodityStocks().stream().map(stock -> stock.item().equals(prior)
+                ? new WanderingPool.CommodityStock(replacement, stock.units(), stock.scope()) : stock).toList();
+        assertNotEquals(original.rows(), rows);
+        assertNotEquals(original.commodityStocks(), ceilings);
+        return new WanderingPool.Document(WanderingPool.SCHEMA, rows, ceilings);
+    }
+
     @Test void rejectsUnknownThemeInsteadOfSilentlyDefaultingAndGuardsFixedStaples() {
         var original = document();
         var badTheme = new ArrayList<>(original.rows());

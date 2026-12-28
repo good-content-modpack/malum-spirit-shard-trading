@@ -64,6 +64,49 @@ final class TraderCampDataTest {
     }
 
     @Test
+    void fairWindowCanExpireWithoutAnEntityOrLoadedChunk() {
+        UUID trader = UUID.randomUUID();
+        var camp = new TraderCampData();
+        camp.setTarget(trader, "minecraft:overworld", new BlockPos(40000, 80, 40000), Direction.NORTH);
+        camp.setFairWindow(12000, 24000, 7);
+        var reloaded = TraderCampData.load(camp.save(new CompoundTag()));
+        assertEquals(7, reloaded.fairWindow().occurrence());
+        assertFalse(reloaded.fairWindow().expired(23999));
+        assertTrue(reloaded.fairWindow().expired(24000));
+        reloaded.clear(trader);
+        assertEquals(null, TraderCampData.load(reloaded.save(new CompoundTag())).fairWindow());
+    }
+
+    @Test
+    void mismatchedDuplicateAndRootShadowVisitsAreQuarantined() {
+        UUID original = UUID.randomUUID(), child = UUID.randomUUID(), bad = UUID.randomUUID();
+        var root = visit(original, original, 12);
+        var entries = new net.minecraft.nbt.ListTag();
+        entries.add(visit(child, child, 24));
+        entries.add(visit(child, child, 27));
+        entries.add(visit(bad, child, 30));
+        entries.add(visit(original, original, 40));
+        root.put("Visits", entries);
+        var loaded = TraderCampData.load(root);
+        loaded.clear(original);
+        var saved = loaded.save(new CompoundTag());
+        var active = saved.getList("Visits", net.minecraft.nbt.Tag.TAG_COMPOUND);
+        assertEquals(1, active.size());
+        assertEquals(child, active.getCompound(0).getUUID("Trader"));
+        assertEquals(new BlockPos(24, 72, 24).asLong(), active.getCompound(0).getLong("TargetPos"));
+        assertEquals(3, saved.getList("RejectedVisits", net.minecraft.nbt.Tag.TAG_COMPOUND).size());
+        assertEquals(saved, TraderCampData.load(saved).save(new CompoundTag()));
+    }
+
+    private static CompoundTag visit(UUID index, UUID owner, int location) {
+        var camp = new TraderCampData();
+        camp.setTarget(owner, "minecraft:overworld", new BlockPos(location, 72, location), Direction.WEST);
+        var stored = camp.save(new CompoundTag());
+        stored.putUUID("VisitId", index);
+        return stored;
+    }
+
+    @Test
     void clearOnlyRemovesTheMatchingTraderLink() {
         UUID trader = UUID.fromString("843c67c3-7eb8-4f47-8b14-646c7c13aade");
         TraderCampData data = new TraderCampData();

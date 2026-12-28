@@ -3,6 +3,7 @@ package com.goodcontent.spiritshardtrading.trader;
 import java.util.UUID;
 import com.goodcontent.spiritshardtrading.spirit.CurrencyIdentity;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.Tag;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.saveddata.SavedData;
 
@@ -41,8 +42,10 @@ public final class WanderingTraderScheduleData extends SavedData {
             }
         }
         // v1/v2 timers were inactive under immediate admission; start a fresh bounded schedule.
-        data.initialized = tag.getInt("SchemaVersion") >= SCHEMA_VERSION && tag.getBoolean("Initialized");
-        data.nextAttemptGameTime = tag.getLong("NextAttemptGameTime");
+        long savedDeadline = tag.getLong("NextAttemptGameTime");
+        boolean validDeadline = tag.contains("NextAttemptGameTime", Tag.TAG_LONG) && savedDeadline >= 0;
+        data.initialized = tag.getInt("SchemaVersion") >= SCHEMA_VERSION && tag.getBoolean("Initialized") && validDeadline;
+        data.nextAttemptGameTime = validDeadline ? savedDeadline : 0;
         int storedIndex = tag.getInt("NextThemeIndex");
         // v1/v2 indices named the old eight-theme rotation. Preserve its next
         // intended identity when moving to the five live themes on load.
@@ -162,6 +165,10 @@ public final class WanderingTraderScheduleData extends SavedData {
         nextThemeIndex = Math.floorMod(nextThemeIndex + 1, WanderingTraderTheme.values().length);
         nextCurrencyIdentity = nextTheme().currencyIdentity().id();
         setDirty();
+    }
+
+    void clearActiveTraderIf(UUID departed) {
+        if (departed.equals(activeTraderId)) clearActiveTrader();
     }
 
     public void clearActiveTrader() {

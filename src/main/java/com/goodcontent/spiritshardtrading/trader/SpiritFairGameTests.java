@@ -23,6 +23,8 @@ public final class SpiritFairGameTests {
     @GameTest(templateNamespace = BetterSpiritCommerce.MOD_ID, template = "empty", timeoutTicks = 100)
     public static void additionalVisitAdmissionRelocationStockAndDawn(final GameTestHelper helper) {
         var level = helper.getLevel();
+        var celestial = net.minecraftforge.fml.ModList.get().isLoaded("better_celestial_events")
+                ? new OwnedCelestial(level.getServer()) : null;
         var storage = level.getDataStorage();
         var originalFair = SpiritFairData.get(level);
         var originalCamp = TraderCampData.fair(level);
@@ -64,12 +66,7 @@ public final class SpiritFairGameTests {
             second.moveTo(playerPos, 0, 0);
             var players = List.<net.minecraft.server.level.ServerPlayer>of(first, second);
             var window = new SpiritFairVisits.Window(1, 0);
-            if (net.minecraftforge.fml.ModList.get().isLoaded("better_celestial_events")) {
-                level.getServer().getCommands().performPrefixedCommand(level.getServer().createCommandSourceStack(),
-                        "celestial force spirit_fair");
-                window = SpiritFairBridge.snapshot(level.getServer());
-                helper.assertTrue(window != null, "Actual forced provider snapshot did not bridge");
-            }
+            if (celestial != null) window = forceWindow(helper, celestial);
             helper.assertTrue(!SpiritFairVisits.tick(level, window, List.of()), "No-player night admitted a visit");
             helper.assertTrue(!SpiritFairData.get(level).canAttempt(window.occurrence(), level.getGameTime() + 1199),
                     "Failed search was not throttled for a minute");
@@ -186,16 +183,16 @@ public final class SpiritFairGameTests {
                             && level.getBlockEntity(ordinaryPost) instanceof TraderCampPostBlockEntity,
                     "Fair departure affected ordinary trader");
             helper.assertTrue(!SpiritFairVisits.tick(level, window, players), "Dawn spawned expired occurrence");
-            if (net.minecraftforge.fml.ModList.get().isLoaded("better_celestial_events")) {
+            if (celestial != null) {
                 level.setDayTime(13000);
-                var forced = forceWindow(helper);
+                var forced = forceWindow(helper, celestial);
                 expireRetryForFixture(level);
                 helper.assertTrue(SpiritFairVisits.tick(level, forced, players), "New forced occurrence could not visit");
                 fair = insertion.lastJoined;
                 helper.assertTrue(fair.isAddedToWorld() && fair.getUUID().equals(SpiritFairData.get(level).successfulTrader()),
                         "Forced occurrence did not expose its successfully inserted native trader");
                 BlockPos forcedPost = TraderCampData.forTrader(fair).targetPos();
-                var replacement = forceWindow(helper);
+                var replacement = forceWindow(helper, celestial);
                 helper.assertTrue(replacement.occurrence() != forced.occurrence()
                                 && !SpiritFairVisits.maintain(fair) && fair.isRemoved()
                                 && level.getBlockState(forcedPost).isAir(),
@@ -205,7 +202,7 @@ public final class SpiritFairGameTests {
                 fair = insertion.lastJoined;
                 helper.assertTrue(fair.isAddedToWorld() && fair.getUUID().equals(SpiritFairData.get(level).successfulTrader()),
                         "Replacement occurrence did not expose its successfully inserted native trader");
-                level.getServer().getCommands().performPrefixedCommand(level.getServer().createCommandSourceStack(), "celestial end");
+                celestial.endOwned();
                 helper.assertTrue(!SpiritFairVisits.maintain(fair) && fair.isRemoved()
                                 && !SpiritFairVisits.tick(level, replacement, players),
                         "Forced end left a live visitor or allowed replacement/restock");
@@ -226,13 +223,16 @@ public final class SpiritFairGameTests {
                 originalCamp.setDirty();
                 originalOrdinaryCamp.setDirty();
                 originalSchedule.setDirty();
-                storage.save();
-                if (net.minecraftforge.fml.ModList.get().isLoaded("better_celestial_events")) {
-                    level.getServer().getCommands().performPrefixedCommand(level.getServer().createCommandSourceStack(), "celestial end");
+                try {
+                    storage.save();
+                } finally {
+                    try { if (celestial != null) celestial.endOwned(); }
+                    finally {
+                        level.setDayTime(originalTime);
+                        level.getGameRules().getRule(GameRules.RULE_DO_TRADER_SPAWNING).set(traderRule, level.getServer());
+                        level.getGameRules().getRule(GameRules.RULE_DOMOBSPAWNING).set(mobRule, level.getServer());
+                    }
                 }
-                level.setDayTime(originalTime);
-                level.getGameRules().getRule(GameRules.RULE_DO_TRADER_SPAWNING).set(traderRule, level.getServer());
-                level.getGameRules().getRule(GameRules.RULE_DOMOBSPAWNING).set(mobRule, level.getServer());
             }
         }
     }
@@ -245,12 +245,46 @@ public final class SpiritFairGameTests {
         level.getDataStorage().set("spirit_shard_trading_spirit_fair", SpiritFairData.load(elapsed));
     }
 
-    private static SpiritFairVisits.Window forceWindow(final GameTestHelper helper) {
-        var server = helper.getLevel().getServer();
-        server.getCommands().performPrefixedCommand(server.createCommandSourceStack(), "celestial force spirit_fair");
-        var window = SpiritFairBridge.snapshot(server);
+    private static SpiritFairVisits.Window forceWindow(GameTestHelper helper, OwnedCelestial celestial) {
+        celestial.force("spirit_fair");
+        var window = SpiritFairBridge.snapshot(helper.getLevel().getServer());
         helper.assertTrue(window != null, "Native force command did not publish a Fair");
         return window;
+    }
+
+    /** Call only when the test's optional provider is actually loaded. */
+    private static final class OwnedCelestial {
+        private final net.minecraft.server.MinecraftServer server;
+        private Long owned;
+        private OwnedCelestial(net.minecraft.server.MinecraftServer server) {
+            this.server = server;
+            if (current().event() != com.bettercontent.celestial.api.CelestialEvent.NONE)
+                throw new IllegalStateException("Fair fixture requires an idle Celestial provider");
+        }
+        private com.bettercontent.celestial.api.EventSnapshot current() {
+            // The public snapshot hides events at dawn; cleanup still needs raw identity.
+            return com.bettercontent.celestial.calendar.CalendarSavedData.get(server).calendar().state().active();
+        }
+        private void force(String event) {
+            var before = current();
+            if (before.event() != com.bettercontent.celestial.api.CelestialEvent.NONE
+                    && (owned == null || before.occurrenceId() != owned))
+                throw new IllegalStateException("Refusing to replace a foreign celestial occurrence");
+            try {
+                if (server.getCommands().performPrefixedCommand(server.createCommandSourceStack(), "celestial force " + event) <= 0)
+                    throw new IllegalStateException("Could not force fixture celestial occurrence");
+            } finally {
+                var after = current();
+                if (after.event().id().equals(event) && after.occurrenceId() != before.occurrenceId()) owned = after.occurrenceId();
+            }
+        }
+        private void endOwned() {
+            var active = current();
+            if (owned == null || active.event() == com.bettercontent.celestial.api.CelestialEvent.NONE || active.occurrenceId() != owned) return;
+            if (server.getCommands().performPrefixedCommand(server.createCommandSourceStack(), "celestial end") <= 0)
+                throw new IllegalStateException("Could not end fixture celestial occurrence");
+            owned = null;
+        }
     }
 
     public static final class CancelInsertion {
@@ -274,17 +308,17 @@ public final class SpiritFairGameTests {
         } else {
             var server = helper.getLevel().getServer();
             long originalTime = server.overworld().getDayTime();
+            var celestial = new OwnedCelestial(server);
             try {
-                server.getCommands().performPrefixedCommand(server.createCommandSourceStack(), "celestial force open_ways");
+                celestial.force("open_ways");
                 helper.assertTrue(SpiritFairBridge.snapshot(server) == null, "Another celestial event admitted a Fair");
-                server.getCommands().performPrefixedCommand(server.createCommandSourceStack(), "celestial force spirit_fair");
+                celestial.force("spirit_fair");
                 var active = SpiritFairBridge.snapshot(server);
                 helper.assertTrue(active != null, "Active native provider snapshot was not bridged");
                 server.overworld().setDayTime((active.scheduledDay() + 1) * 24000L);
                 helper.assertTrue(SpiritFairBridge.snapshot(server) == null, "Stale provider snapshot survived dawn");
             } finally {
-                server.getCommands().performPrefixedCommand(server.createCommandSourceStack(), "celestial end");
-                server.overworld().setDayTime(originalTime);
+                try { celestial.endOwned(); } finally { server.overworld().setDayTime(originalTime); }
             }
         }
         helper.succeed();

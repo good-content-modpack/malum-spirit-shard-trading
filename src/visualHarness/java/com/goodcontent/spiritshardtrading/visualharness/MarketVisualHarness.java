@@ -28,8 +28,8 @@ final class MarketVisualHarness {
     private static final String ID = CampVisualHarness.MOD_ID;
     private static final SimpleChannel CHANNEL = NetworkRegistry.ChannelBuilder
             .named(ResourceLocation.fromNamespaceAndPath(ID, "market_visual"))
-            .networkProtocolVersion(() -> "1")
-            .clientAcceptedVersions("1"::equals).serverAcceptedVersions("1"::equals).simpleChannel();
+            .networkProtocolVersion(() -> "2")
+            .clientAcceptedVersions("2"::equals).serverAcceptedVersions("2"::equals).simpleChannel();
     private static final String FIXTURE_TAG = "spirit_shard_trading_market_visual";
 
     private MarketVisualHarness() {}
@@ -111,10 +111,15 @@ final class MarketVisualHarness {
     }
 
     private static int capture(ServerPlayer player, String name) {
-        if (!List.of("market-populated", "market-filtered", "market-empty", "market-no-matches",
-                "market-narrow", "market-selected")
-                .contains(name)) return 0;
-        CHANNEL.send(PacketDistributor.PLAYER.with(() -> player), new CapturePacket(name));
+        if (!VisualCaptureNames.market(name)) return 0;
+        int menuId = -1;
+        if (name.equals("market-selected")) {
+            if (!(player.containerMenu instanceof net.minecraft.world.inventory.MerchantMenu menu)
+                    || !(((com.goodcontent.spiritshardtrading.mixin.LocalMarketMerchantMenuAccessor) menu).spiritShardTrading$merchant() instanceof Villager trader)
+                    || !trader.getTags().contains(FIXTURE_TAG) || trader.getTradingPlayer() != player) return 0;
+            menuId = menu.containerId;
+        }
+        CHANNEL.send(PacketDistributor.PLAYER.with(() -> player), new CapturePacket(name, menuId));
         return 1;
     }
 
@@ -122,9 +127,13 @@ final class MarketVisualHarness {
         return LocalMarket.snapshot(player).stream()
                 .filter(row -> row.result().toLowerCase(java.util.Locale.ROOT).contains(
                         result.toLowerCase(java.util.Locale.ROOT)))
+                .filter(row -> player.serverLevel().getEntity(row.merchant()) instanceof Villager merchant
+                        && merchant.getTags().contains(FIXTURE_TAG)
+                        && (merchant.getTradingPlayer() == null || merchant.getTradingPlayer() == player))
                 .findFirst().map(row -> {
+                    var previous = player.containerMenu;
                     LocalMarket.openSelected(player, row.merchant(), row.offerIndex(), row.identity());
-                    return 1;
+                    return previous != player.containerMenu ? 1 : 0;
                 }).orElse(0);
     }
 
@@ -141,17 +150,23 @@ final class MarketVisualHarness {
         }
     }
 
-    private record CapturePacket(String name) {
+    private record CapturePacket(String name, int menuId) {
         private static void encode(CapturePacket packet, FriendlyByteBuf buffer) {
             buffer.writeUtf(packet.name(), 64);
+            buffer.writeVarInt(packet.menuId());
         }
         private static CapturePacket decode(FriendlyByteBuf buffer) {
-            return new CapturePacket(buffer.readUtf(64));
+            String name = buffer.readUtf(64);
+            if (!VisualCaptureNames.market(name)) throw new IllegalArgumentException("Invalid market capture name");
+            int menuId = buffer.readVarInt();
+            if (name.equals("market-selected") ? menuId < 1 : menuId != -1) throw new IllegalArgumentException("Invalid market capture menu");
+            return new CapturePacket(name, menuId);
         }
         private static void handle(CapturePacket packet,
                                    Supplier<net.minecraftforge.network.NetworkEvent.Context> supplier) {
-            supplier.get().setPacketHandled(true);
-            MarketVisualScreenshot.request(packet.name());
+            var context = supplier.get();
+            context.setPacketHandled(true);
+            MarketVisualScreenshot.request(context.getNetworkManager(), packet.name(), packet.menuId());
         }
     }
 }

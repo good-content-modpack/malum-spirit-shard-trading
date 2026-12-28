@@ -33,12 +33,29 @@ STARTUP_LOGGER = 'spirit_shard_trading.native_startup/'
 STARTUP_MARKER = re.compile(r'SPIRIT_NATIVE_STARTUP_BOUNDARY nonce=([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}) phase=(START_1|END_1|START_2)')
 STARTUP_PHASES = ('START_1', 'END_1', 'START_2')
 TIMING_LOGGER = 'spirit_shard_trading.native_timing/'
-TIMING = re.compile(r'SPIRIT_NATIVE_TICK_TIMING nonce=([0-9a-f-]{36}) index=([1-3]) phase=(START|END) tick_count=(0|[1-9][0-9]*) mono_ns=(0|[1-9][0-9]*) mono_ms=(0|[1-9][0-9]*) sample_end_ns=(0|[1-9][0-9]*) next_tick_ms=(0|[1-9][0-9]*)')
+LONG_MAX = (1 << 63) - 1
+UNSIGNED_LONG_TEXT = r'(0|[1-9][0-9]{0,18})'
+TIMING = re.compile(r'SPIRIT_NATIVE_TICK_TIMING nonce=([0-9a-f-]{36}) index=([1-3]) phase=(START|END)'
+                    + ''.join(f' {field}={UNSIGNED_LONG_TEXT}' for field in
+                              ('tick_count', 'mono_ns', 'mono_ms', 'sample_end_ns', 'next_tick_ms')))
 TIMING_PHASES = tuple((index, phase) for index in range(1, 4) for phase in ('START', 'END'))
 LAG = re.compile(r"Can't keep up! Is the server overloaded\? Running ([1-9][0-9]*)ms or ([1-9][0-9]*) ticks behind")
 ATTRIBUTE = 'dev.shadowsoffire.attributeslib.client.AttributesLibClient'
 SLEEPING = 'github.cosmicdan.sleepingoverhaul.server.ServerState'
 RECORD = re.compile(r'^\[(\d{2}[A-Z][a-z]{2}\d{4} \d{2}:\d{2}:\d{2}\.\d{3})\] \[([^\]\n]+)/([A-Z]+)\] \[([^\]\n]+)\]: (.*)$')
+
+
+ENGLISH_MONTHS = ('Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec')
+
+
+def parse_forge_timestamp(value):
+    month = ENGLISH_MONTHS.index(value[2:5]) + 1
+    return datetime.datetime.strptime(value[:2] + f'{month:02d}' + value[5:], '%d%m%Y %H:%M:%S.%f')
+
+
+def format_forge_timestamp(value):
+    return (f'{value.day:02d}{ENGLISH_MONTHS[value.month - 1]}{value.year:04d} '
+            f'{value.hour:02d}:{value.minute:02d}:{value.second:02d}.{value.microsecond // 1000:03d}')
 
 
 def module_file(name, digest):
@@ -115,11 +132,11 @@ def validate_inputs():
             if 'META-INF/mods.toml' in jar.namelist():
                 raise ValueError('Language/core artifact acquired mods.toml')
     with zipfile.ZipFile(MAPPED) as jar:
-        check_hash(jar.read('net/minecraft/server/MinecraftServer.class'), 'c8746828ef5885a6e0088d09431f154f11744580ac25927a67221689f649b356')
-        check_hash(jar.read('net/minecraft/gametest/framework/GameTestServer.class'), 'f3d8dfa04059f50cf78b6ef48cd39003a1cfa7465182292bd7ad95618cd01985')
-        check_hash(jar.read('net/minecraft/Util.class'), 'd5edddee1f571c90a6d98321c25c3342f71c170708004557a5696b6deecbc832')
-        check_hash(jar.read('net/minecraftforge/common/ForgeConfigSpec.class'), '633184c06812ebeb2fc6ee3f101da946657b5d46c7c8cfb22d63130cd491db3d')
-        check_hash(jar.read('net/minecraft/server/packs/VanillaPackResourcesBuilder.class'), 'cf63fa701dbde417c8ccd241325e0eaa0c03bbfa4c56c509a36f729e6ace9485')
+        check_entry_hash(jar, 'net/minecraft/server/MinecraftServer.class', 'c8746828ef5885a6e0088d09431f154f11744580ac25927a67221689f649b356')
+        check_entry_hash(jar, 'net/minecraft/gametest/framework/GameTestServer.class', 'f3d8dfa04059f50cf78b6ef48cd39003a1cfa7465182292bd7ad95618cd01985')
+        check_entry_hash(jar, 'net/minecraft/Util.class', 'd5edddee1f571c90a6d98321c25c3342f71c170708004557a5696b6deecbc832')
+        check_entry_hash(jar, 'net/minecraftforge/common/ForgeConfigSpec.class', '633184c06812ebeb2fc6ee3f101da946657b5d46c7c8cfb22d63130cd491db3d')
+        check_entry_hash(jar, 'net/minecraft/server/packs/VanillaPackResourcesBuilder.class', 'cf63fa701dbde417c8ccd241325e0eaa0c03bbfa4c56c509a36f729e6ace9485')
     loader = module_file('fmlloader', 'b27b57b2f641bfe6ecdaf206ee54880d26bb9c10')
     check_hash(loader.read_bytes(), 'b27b57b2f641bfe6ecdaf206ee54880d26bb9c10', 'sha1')
     with zipfile.ZipFile(loader) as jar:
@@ -130,11 +147,11 @@ def validate_inputs():
         validate_compat_inputs(jar)
     celestial = Path(os.environ['BC_CUSTOM_MOD_JAR_DIR']) / 'better-celestial-events-0.1.0.jar' if 'BC_CUSTOM_MOD_JAR_DIR' in os.environ else ROOT.parent / 'better-celestial-events/build/libs/better-celestial-events-0.1.0.jar'
     with zipfile.ZipFile(celestial) as jar:
-        descriptor = jar.read('better_celestial_events.mixins.json')
+        descriptor = read_entry(jar, 'better_celestial_events.mixins.json')
         check_hash(descriptor, '99f22292a3e93963902bb53ce18a09633b6f205cfe3fc98feb994cd39030216f')
         if 'SleepingOverhaulMixin' not in json.loads(descriptor)['mixins']:
             raise ValueError('Sleeping Overhaul mixin no longer declared')
-        cls = jar.read('com/bettercontent/celestial/mixin/SleepingOverhaulMixin.class')
+        cls = read_entry(jar, 'com/bettercontent/celestial/mixin/SleepingOverhaulMixin.class')
         check_hash(cls, '169988da4c9f630fb9f33221ff584777eaf92edb9851bc5734bacca8234796ba')
         if b'org/spongepowered/asm/mixin/Pseudo' not in cls or SLEEPING.encode() not in cls:
             raise ValueError('Sleeping Overhaul mixin is no longer the exact absent-safe @Pseudo target')
@@ -208,7 +225,7 @@ def delayed_initial_debt(notice, timing, markers):
     residual, residual_upper = duration - setup, duration - setup_lower
     instant = end2['next_tick_ms'] + duration
     ordered = sorted(timing + markers + [notice], key=lambda item: item['source_line'])
-    wall_times = [datetime.datetime.strptime(item['timestamp'], '%d%b%Y %H:%M:%S.%f') for item in ordered]
+    wall_times = [parse_forge_timestamp(item['timestamp']) for item in ordered]
     schedule = (end1['next_tick_ms'] == start1['next_tick_ms']
                 and start2['next_tick_ms'] == end1['next_tick_ms'] + 50
                 and end2['next_tick_ms'] == start2['next_tick_ms']
@@ -256,8 +273,10 @@ def _inspect_evidence(lines, metadata, diagnostics=None):
             continue
         stamp, thread, level, logger, message = match.groups()
         try:
-            timestamp = datetime.datetime.strptime(stamp, '%d%b%Y %H:%M:%S.%f')
+            timestamp = parse_forge_timestamp(stamp)
         except ValueError:
+            timing_invalid |= 'SPIRIT_NATIVE_TICK_TIMING' in message or logger == TIMING_LOGGER
+            boundary_invalid |= 'SPIRIT_NATIVE_STARTUP_BOUNDARY' in message or logger == STARTUP_LOGGER
             if message.startswith("Can't keep up!"):
                 notices.append(performance_record(number, line, message, thread, logger, level, stamp))
             failures.append((number, line))
@@ -271,9 +290,10 @@ def _inspect_evidence(lines, metadata, diagnostics=None):
                 index, counter, nanos, millis, sample_end, next_tick = map(int, (index, counter, nanos, millis, sample_end, next_tick))
                 valid = (token == nonce and len(timing) < 6 and (index, phase) == TIMING_PHASES[len(timing)]
                          and counter == index - (phase == 'START')
+                         and max(nanos, millis, sample_end, next_tick) <= LONG_MAX
                          and nanos <= sample_end and nanos // 1_000_000 <= millis <= sample_end // 1_000_000
                          and (not timing or (nanos >= timing[-1]['sample_end_ns']
-                              and millis >= timing[-1]['mono_ms'] and timestamp >= datetime.datetime.strptime(timing[-1]['timestamp'], '%d%b%Y %H:%M:%S.%f'))))
+                              and millis >= timing[-1]['mono_ms'] and timestamp >= parse_forge_timestamp(timing[-1]['timestamp']))))
             if valid:
                 timing.append(dict(index=index, phase=phase, tick_count=counter, mono_ns=nanos,
                                    mono_ms=millis, sample_end_ns=sample_end, next_tick_ms=next_tick,
@@ -287,8 +307,7 @@ def _inspect_evidence(lines, metadata, diagnostics=None):
             valid = (marker is not None and marker.group(1) == nonce
                      and thread == 'Server thread' and level == 'INFO' and logger == STARTUP_LOGGER
                      and len(markers) < 3 and marker.group(2) == STARTUP_PHASES[len(markers)]
-                     and (not markers or timestamp >= datetime.datetime.strptime(
-                         markers[-1]['timestamp'], '%d%b%Y %H:%M:%S.%f')))
+                     and (not markers or timestamp >= parse_forge_timestamp(markers[-1]['timestamp'])))
             if valid:
                 markers.append({'phase': marker.group(2), 'source_line': number,
                                 'message': message, 'timestamp': stamp})
@@ -304,7 +323,7 @@ def _inspect_evidence(lines, metadata, diagnostics=None):
                          and thread == 'Server thread' and level == 'WARN'
                          and logger == 'net.minecraft.server.MinecraftServer/')
             notice['_candidate'] = (notice['_identity'] and len(markers) == 2 and not boundary_invalid
-                         and timestamp >= datetime.datetime.strptime(markers[1]['timestamp'], '%d%b%Y %H:%M:%S.%f'))
+                         and timestamp >= parse_forge_timestamp(markers[1]['timestamp']))
             notices.append(notice)
             continue
         if level in ('TRACE', 'DEBUG', 'INFO'):
@@ -327,8 +346,7 @@ def _inspect_evidence(lines, metadata, diagnostics=None):
         identity = notice.pop('_identity', False)
         accepted = notice.pop('_candidate') and boundary_valid and len(notices) == 1
         if accepted:
-            accepted = datetime.datetime.strptime(notice['timestamp'], '%d%b%Y %H:%M:%S.%f') <= datetime.datetime.strptime(
-                markers[2]['timestamp'], '%d%b%Y %H:%M:%S.%f')
+            accepted = parse_forge_timestamp(notice['timestamp']) <= parse_forge_timestamp(markers[2]['timestamp'])
         if accepted:
             notice['proof'] = {'kind': 'original-first-startup-window'}
         elif identity and boundary_valid and timing_valid and len(notices) == 1:
@@ -355,6 +373,8 @@ def _inspect_evidence(lines, metadata, diagnostics=None):
 
 
 # Match failed operations, not the occurrence or volume of advisory records.
+THROWABLE_TYPE = r'(?:[a-zA-Z_$][\w$]*\.)*(?:\w*Exception|\w*Error)(?::|\s*$)'
+EMBEDDED_THROWABLE = re.compile(r'(?<!\S)' + THROWABLE_TYPE)
 FAILED_OPERATION = re.compile(
     r'OutOfMemoryError|AssertionError|ReportedException:|ThreadingDetector:|'
     r'fatal error has been detected|crash report|Exception in server tick loop|'
@@ -363,22 +383,28 @@ FAILED_OPERATION = re.compile(
     r'(?:failed to|error (?:while|when)) (?:load|register|parse|execute|save|read|write|start|join)|'
     r'Registry Object not present:|(?:registry|registries|script|mixin)[^\n]*(?:failed|failure|corrupt)|'
     r'corrupt(?:ed|ion)?[^\n]*(?:chunk|world|save|data)|(?:chunk|world|save|data)[^\n]*corrupt(?:ed|ion)?|'
-    r'^\s*(?:Caused by: |Suppressed: |Exception in thread "[^"]+" )?'
-    r'(?:[a-zA-Z_$][\w$]*\.)*(?:\w*Exception|\w*Error):', re.I)
+    r'^\s*(?:Caused by: |Suppressed: |Exception in thread "[^"]+" )?' + THROWABLE_TYPE, re.I)
+
+
+SUCCESSFUL_OPERATION_SUMMARY = re.compile(r'(?:Script validation complete: 0 failures?|Mixin checks: 0 failed)\.?', re.I)
 
 
 def operation_failed(line):
     match = RECORD.fullmatch(line)
     if match:
         _, _, level, _, message = match.groups()
-        return level in ('ERROR', 'FATAL') or bool(FAILED_OPERATION.search(message))
+        if level in ('ERROR', 'FATAL'):
+            return True
+        if level in ('TRACE', 'DEBUG', 'INFO') and SUCCESSFUL_OPERATION_SUMMARY.fullmatch(message):
+            return False
+        return bool(FAILED_OPERATION.search(message))
     return bool(re.search(r'/(?:ERROR|FATAL)\]|\[(?:ERROR|FATAL)\]', line) or FAILED_OPERATION.search(line))
 
 
 # Forge catches FileNotFoundException for optional JarJar metadata and returns
 # Optional.empty; its other exception branch logs ERROR and is never classified.
 OPTIONAL_JARJAR = re.compile(
-    r'Failed to load resource META-INF/jarjar/metadata\.json from [^,\r\n]*, '
+    r'Failed to load resource META-INF/jarjar/metadata\.json from (?P<source>[^,\r\n]*), '
     r'it does not contain dependency information\.')
 STACK_FRAME = re.compile(r'\s+at [\w.$/<>]+\([^()\r\n]*\)(?: ~\[[^\]\r\n]*\])?')
 NETTY_PROBES = {
@@ -401,14 +427,16 @@ def optional_probe_lines(group):
         return set(), None
     stamp, thread, level, logger, message = match.groups()
     try:
-        datetime.datetime.strptime(stamp, '%d%b%Y %H:%M:%S.%f')
+        parse_forge_timestamp(stamp)
     except ValueError:
         return set(), None
     if thread != 'main' or level != 'DEBUG':
         return set(), None
+    jarjar = OPTIONAL_JARJAR.fullmatch(message)
     if (logger == 'net.minecraftforge.fml.loading.moddiscovery.AbstractJarFileDependencyLocator/'
-            and OPTIONAL_JARJAR.fullmatch(message)
-            and not FAILED_OPERATION.search(message.removeprefix('Failed to load resource '))):
+            and jarjar
+            and not FAILED_OPERATION.search(message.removeprefix('Failed to load resource '))
+            and not EMBEDDED_THROWABLE.search(jarjar['source'])):
         return {number}, 'native-optional-jarjar-probe'
     probe = NETTY_PROBES.get(message) if logger == 'io.netty.util.internal.PlatformDependent0/' else None
     if probe is None:

@@ -1,7 +1,9 @@
 package com.goodcontent.spiritshardtrading.trader;
 
+import com.goodcontent.spiritshardtrading.mixin.client.MarketEditBoxAccessor;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.components.AbstractButton;
+import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.narration.NarrationElementOutput;
@@ -10,12 +12,16 @@ import net.minecraft.client.gui.screens.inventory.MerchantScreen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.item.ItemStack;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
 public final class LocalMarketScreen extends Screen {
     private static final int ROW_HEIGHT = 48;
+    private static final int MAX_SEARCH_LENGTH = 80;
+    private static final int MIN_PANEL_WIDTH = 172;
     private final MerchantScreen origin;
+    private final boolean liveSnapshots;
     private List<LocalMarket.Row> rows = List.of();
     private List<LocalMarket.Row> visible = List.of();
     private EditBox search;
@@ -28,73 +34,134 @@ public final class LocalMarketScreen extends Screen {
     private int panelHeight;
     private boolean loading = true;
     private boolean stale;
+    private boolean omitted;
+    private List<LocalMarket.Row> assembling;
+    private final List<AbstractWidget> results = new ArrayList<>();
 
-    public LocalMarketScreen(MerchantScreen origin) {
+    public LocalMarketScreen(MerchantScreen origin) { this(origin, true); }
+
+    private LocalMarketScreen(MerchantScreen origin, boolean liveSnapshots) {
         super(Component.translatable("screen.spirit_shard_trading.local_market"));
         this.origin = origin;
+        this.liveSnapshots = liveSnapshots;
+        this.loading = liveSnapshots;
     }
 
+    /** Render a static empty preview without being a recipient of live market traffic. */
+    public static LocalMarketScreen emptyPreview() { return new LocalMarketScreen(null, false); }
+
+    public record SnapshotState(boolean ready, int totalRows, int matchingRows) {}
+    public SnapshotState snapshotState() { return new SnapshotState(!loading && !stale && assembling == null, rows.size(), visible.size()); }
+
     public void update(LocalMarketNetwork.Snapshot snapshot) {
-        boolean searchFocused = search != null && search.isFocused();
-        rows = List.copyOf(snapshot.rows());
+        if (!liveSnapshots) return;
+        if (snapshot.first()) { loading = true; assembling = new ArrayList<>(); }
+        if (assembling == null) return;
+        if (assembling.size() + snapshot.rows().size() > LocalMarket.MAX_OFFERS) { assembling = null; return; }
+        assembling.addAll(snapshot.rows());
+        if (!snapshot.last()) return;
+        rows = List.copyOf(assembling);
+        assembling = null;
         loading = false;
         stale = snapshot.stale();
-        rebuildWidgets();
-        if (searchFocused) setFocused(search);
+        omitted = snapshot.omitted();
+        refreshResults();
     }
 
     public void setSearchText(String value) {
-        query = value;
-        rebuildWidgets();
+        if (search != null) search.setValue(limitSearch(value));
+        else applySearch(value);
     }
 
-    @Override protected void init() { rebuildWidgets(); }
+    static String limitSearch(String value) {
+        return value.substring(0, Math.min(value.length(), MAX_SEARCH_LENGTH));
+    }
 
-    @Override protected void rebuildWidgets() {
-        clearWidgets();
+    private void applySearch(String value) {
+        query = limitSearch(value);
+        page = 0;
+        if (search != null) refreshResults();
+    }
+
+    @Override protected void init() {
+        boolean refocus = search != null && search.isFocused();
+        int cursor = search == null ? query.length() : search.getCursorPosition();
+        int selection = search == null ? cursor : ((MarketEditBoxAccessor) search).spiritShardTrading$highlightPosition();
+        results.clear();
         panelWidth = Math.min(420, Math.max(1, width - 16));
         panelHeight = Math.min(340, Math.max(1, height - 16));
         left = (width - panelWidth) / 2;
         top = (height - panelHeight) / 2;
-        pageSize = Math.max(1, (panelHeight - 77) / ROW_HEIGHT);
-        visible = rows.stream().filter(row -> LocalMarket.matches(row, query)).toList();
-        int pages = Math.max(1, (visible.size() + pageSize - 1) / pageSize);
-        page = Math.min(page, pages - 1);
-
+        pageSize = rowCapacity(panelWidth, panelHeight);
+        if (pageSize == 0) {
+            search = null;
+            refreshResults();
+            return;
+        }
         search = new EditBox(font, left + 8, top + 25, Math.max(20, panelWidth - 16), 20,
                 Component.translatable("screen.spirit_shard_trading.local_market.search"));
-        search.setMaxLength(80);
+        search.setMaxLength(MAX_SEARCH_LENGTH);
         search.setHint(Component.translatable("screen.spirit_shard_trading.local_market.search"));
         search.setValue(query);
-        search.setResponder(value -> {
-            query = value;
-            page = 0;
-            rebuildWidgets();
-            setFocused(search);
-        });
+        search.setCursorPosition(cursor);
+        search.setHighlightPos(selection);
+        search.setResponder(this::applySearch);
         addRenderableWidget(search);
+        if (refocus) setFocused(search);
+        refreshResults();
+    }
 
+    private void refreshResults() {
+        if (results.contains(getFocused())) setFocused(null);
+        results.forEach(this::removeWidget);
+        results.clear();
+        if (pageSize == 0) {
+            visible = List.of();
+            if (panelHeight >= 22 && panelWidth >= 12) {
+                int backWidth = Math.min(64, panelWidth - 8);
+                addResultWidget(Button.builder(Component.translatable("gui.back"), button -> returnToMerchant())
+                        .bounds(left + (panelWidth - backWidth) / 2, top + Math.max(1, panelHeight - 26), backWidth, 20).build());
+            }
+            return;
+        }
+        visible = rows.stream().filter(row -> LocalMarket.matches(row, query)).toList();
+        int pages = pageCount();
+        page = Math.max(0, Math.min(page, pages - 1));
         int start = page * pageSize;
         for (int i = 0; i < pageSize && start + i < visible.size(); i++) {
-            addRenderableWidget(new OfferButton(left + 8, top + 47 + i * ROW_HEIGHT,
+            addResultWidget(new OfferButton(left + 8, top + 47 + i * ROW_HEIGHT,
                     panelWidth - 16, ROW_HEIGHT - 2, visible.get(start + i)));
         }
         int footerY = top + panelHeight - 26;
-        addRenderableWidget(Button.builder(Component.literal("‹"), button -> { page--; rebuildWidgets(); })
+        addResultWidget(Button.builder(Component.literal("‹"), button -> { page--; refreshResults(); })
                 .bounds(left + 8, footerY, 25, 20).build()).active = page > 0;
-        addRenderableWidget(Button.builder(Component.literal("›"), button -> { page++; rebuildWidgets(); })
+        addResultWidget(Button.builder(Component.literal("›"), button -> { page++; refreshResults(); })
                 .bounds(left + 37, footerY, 25, 20).build()).active = page + 1 < pages;
-        addRenderableWidget(Button.builder(Component.translatable("gui.back"), button -> returnToMerchant())
+        addResultWidget(Button.builder(Component.translatable("gui.back"), button -> returnToMerchant())
                 .bounds(left + panelWidth - 72, footerY, 64, 20).build());
+    }
+
+    private <T extends AbstractWidget> T addResultWidget(T widget) {
+        results.add(widget);
+        return addRenderableWidget(widget);
     }
 
     @Override public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
         renderBackground(graphics);
         graphics.fill(left - 1, top - 1, left + panelWidth + 1, top + panelHeight + 1, 0xffb7a77f);
         graphics.fill(left, top, left + panelWidth, top + panelHeight, 0xf5222930);
+        if (pageSize == 0) {
+            if (panelHeight >= 38 && panelWidth >= 16) {
+                String text = Component.translatable("screen.spirit_shard_trading.local_market.too_small").getString();
+                graphics.drawCenteredString(font, clipped(text, panelWidth - 8), width / 2, top + 7, 0xffcbd4d3);
+            }
+            super.render(graphics, mouseX, mouseY, partialTick);
+            return;
+        }
         graphics.drawString(font, title, left + 8, top + 8, 0xfff3e5c7, false);
         Component status = stale
                 ? Component.translatable("screen.spirit_shard_trading.local_market.stale")
+                : omitted ? Component.translatable("screen.spirit_shard_trading.local_market.limited", visible.size())
                 : Component.translatable("screen.spirit_shard_trading.local_market.count", visible.size());
         graphics.drawString(font, status, left + panelWidth - 8 - font.width(status), top + 8,
                 stale ? 0xffffc779 : 0xffb9c6c5, false);
@@ -103,7 +170,7 @@ public final class LocalMarketScreen extends Screen {
             graphics.drawCenteredString(font, Component.translatable("screen.spirit_shard_trading.local_market." + key),
                     width / 2, top + 82, 0xffcbd4d3);
         }
-        int pages = Math.max(1, (visible.size() + pageSize - 1) / pageSize);
+        int pages = pageCount();
         graphics.drawString(font, Component.literal((page + 1) + " / " + pages),
                 left + 68, top + panelHeight - 20, 0xffb9c6c5, false);
         super.render(graphics, mouseX, mouseY, partialTick);
@@ -115,18 +182,35 @@ public final class LocalMarketScreen extends Screen {
         }
     }
 
+    static int rowCapacity(int panelWidth, int panelHeight) {
+        return panelWidth < MIN_PANEL_WIDTH ? 0 : Math.max(0, (panelHeight - 77) / ROW_HEIGHT);
+    }
+
+    private int pageCount() { return pageSize > 0 ? Math.max(1, (visible.size() + pageSize - 1) / pageSize) : 1; }
+
+    static int wheelPage(int page, int pages, double delta) {
+        if (!Double.isFinite(delta) || delta == 0) return page;
+        return Math.max(0, Math.min(pages - 1, page + (delta < 0 ? 1 : -1)));
+    }
+
     @Override public boolean mouseScrolled(double mouseX, double mouseY, double delta) {
-        if (mouseX >= left && mouseX < left + panelWidth && mouseY >= top && mouseY < top + panelHeight) {
-            int pages = Math.max(1, (visible.size() + pageSize - 1) / pageSize);
-            page = Math.max(0, Math.min(pages - 1, page + (delta < 0 ? 1 : -1)));
-            rebuildWidgets();
-            return true;
+        if (pageSize > 0 && mouseX >= left && mouseX < left + panelWidth && mouseY >= top && mouseY < top + panelHeight) {
+            int next = wheelPage(page, pageCount(), delta);
+            if (next != page) {
+                page = next;
+                refreshResults(); // The search widget and its focus are not rebuilt.
+                return true;
+            }
         }
         return super.mouseScrolled(mouseX, mouseY, delta);
     }
 
     @Override public boolean isPauseScreen() { return false; }
     @Override public void onClose() { returnToMerchant(); }
+
+    void reopenOrigin(int containerId) {
+        if (origin != null && origin.getMenu().containerId == containerId) returnToMerchant();
+    }
 
     private void returnToMerchant() {
         minecraft.setScreen(origin != null && minecraft.player != null

@@ -5,6 +5,9 @@ import javax.annotation.Nullable;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.Tag;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.saveddata.SavedData;
 
@@ -21,6 +24,23 @@ public final class TraderCampData extends SavedData {
     @Nullable private UUID anchorOwner;
     private long anchorPos;
     private long expiresAt;
+    @Nullable private FairWindow fairWindow;
+    private final ListTag rejectedVisits = new ListTag();
+
+    record FairWindow(long start, long end, long occurrence) {
+        boolean expired(long time) { return time < start || time >= end; }
+    }
+
+    @Nullable FairWindow fairWindow() { return fairWindow; }
+
+    void setFairWindow(long start, long end, long occurrence) {
+        if (end <= start) return;
+        var updated = new FairWindow(start, end, occurrence);
+        if (updated.equals(fairWindow)) return;
+        fairWindow = updated;
+        setDirty();
+        if (owner != null) owner.setDirty();
+    }
 
     static TraderCampData ordinary(ServerLevel level, UUID trader) {
         TraderCampData root = get(level);
@@ -95,6 +115,40 @@ public final class TraderCampData extends SavedData {
     }
 
     public static TraderCampData load(final CompoundTag tag) {
+        TraderCampData data = readVisit(tag);
+        UUID rootId = data.traderId;
+        if (rootId != null && !validTarget(tag)) {
+            data.traderId = null;
+            CompoundTag rejected = tag.copy();
+            rejected.remove("Visits");
+            rejected.remove("RejectedVisits");
+            data.rejectedVisits.add(rejected);
+        }
+        for (var rejected : tag.getList("RejectedVisits", Tag.TAG_COMPOUND)) data.rejectedVisits.add(rejected.copy());
+        for (var entry : tag.getList("Visits", Tag.TAG_COMPOUND)) {
+            CompoundTag stored = (CompoundTag) entry;
+            UUID id = stored.hasUUID("VisitId") ? stored.getUUID("VisitId") : null;
+            if (id == null || id.equals(rootId) || !stored.hasUUID("Trader") || !id.equals(stored.getUUID("Trader"))
+                    || !validTarget(stored) || data.visits.containsKey(id) || stored.contains("Visits")) {
+                data.rejectedVisits.add(stored.copy());
+                data.setDirty();
+                continue;
+            }
+            TraderCampData visit = readVisit(stored);
+            visit.owner = data;
+            data.visits.put(id, visit);
+        }
+        return data;
+    }
+
+    private static boolean validTarget(CompoundTag tag) {
+        if (!tag.contains("TargetPos", Tag.TAG_LONG) || !tag.contains("Dimension", Tag.TAG_STRING)
+                || ResourceLocation.tryParse(tag.getString("Dimension")) == null) return false;
+        Direction facing = Direction.byName(tag.getString("Facing"));
+        return facing != null && facing.getAxis().isHorizontal();
+    }
+
+    private static TraderCampData readVisit(CompoundTag tag) {
         TraderCampData data = new TraderCampData();
         if (tag.hasUUID("Trader")) data.traderId = tag.getUUID("Trader");
         if (tag.contains("Dimension")) data.dimension = tag.getString("Dimension");
@@ -104,12 +158,9 @@ public final class TraderCampData extends SavedData {
         data.expiresAt = tag.getLong("ExpiresAt");
         if (tag.contains("FirePos", net.minecraft.nbt.Tag.TAG_LONG)) data.firePos = BlockPos.of(tag.getLong("FirePos"));
         if (tag.contains("Facing")) data.facing = tag.getString("Facing");
-        for (var entry : tag.getList("Visits", net.minecraft.nbt.Tag.TAG_COMPOUND)) {
-            CompoundTag stored = (CompoundTag) entry;
-            if (!stored.hasUUID("VisitId")) continue;
-            TraderCampData visit = load(stored);
-            visit.owner = data;
-            data.visits.put(stored.getUUID("VisitId"), visit);
+        if (tag.contains("FairStart", Tag.TAG_LONG) && tag.contains("FairEnd", Tag.TAG_LONG) && tag.contains("FairOccurrence", Tag.TAG_LONG)) {
+            long start = tag.getLong("FairStart"), end = tag.getLong("FairEnd");
+            if (end > start) data.fairWindow = new FairWindow(start, end, tag.getLong("FairOccurrence"));
         }
         return data;
     }
@@ -131,6 +182,12 @@ public final class TraderCampData extends SavedData {
             storedVisits.add(stored);
         });
         if (!storedVisits.isEmpty()) tag.put("Visits", storedVisits);
+        if (!rejectedVisits.isEmpty()) tag.put("RejectedVisits", rejectedVisits.copy());
+        if (fairWindow != null) {
+            tag.putLong("FairStart", fairWindow.start());
+            tag.putLong("FairEnd", fairWindow.end());
+            tag.putLong("FairOccurrence", fairWindow.occurrence());
+        }
         return tag;
     }
 
@@ -165,6 +222,7 @@ public final class TraderCampData extends SavedData {
         if (belongsTo(trader) || owner != null && owner.visits.get(trader) == this) {
             traderId = null;
             firePos = null;
+            fairWindow = null;
             setDirty();
             if (owner != null) {
                 owner.visits.remove(trader);

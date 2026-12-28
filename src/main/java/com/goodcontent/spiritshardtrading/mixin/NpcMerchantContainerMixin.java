@@ -20,7 +20,9 @@ abstract class NpcMerchantContainerMixin {
     @Shadow @Final private NonNullList<ItemStack> itemStacks;
     @Shadow private MerchantOffer activeOffer;
     @Shadow private int futureXp;
-    @Inject(method = "updateSellItem", at = @At("RETURN"))
+    // Vanilla reads slot 2 immediately before the merchant callback. Filter before it captures that argument.
+    @Inject(method = "updateSellItem", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/world/inventory/MerchantContainer;getItem(I)Lnet/minecraft/world/item/ItemStack;"))
     private void betterCommerce$filterNpcPreview(CallbackInfo ci) {
         if (activeOffer != null && !RenewableAcquisitionPolicy.allowsMerchant(merchant,activeOffer.getResult())) {
             itemStacks.set(2,ItemStack.EMPTY); activeOffer = null; futureXp = 0;

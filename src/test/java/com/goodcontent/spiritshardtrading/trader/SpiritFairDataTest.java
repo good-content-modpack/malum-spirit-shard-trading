@@ -6,6 +6,19 @@ import net.minecraft.nbt.CompoundTag;
 import org.junit.jupiter.api.Test;
 
 final class SpiritFairDataTest {
+    @Test void rotationalFairSearchSamplesDifferentFirstAnchorsAndKeepsFallback() {
+        var anchors = java.util.List.of("west", "east");
+        var seen = new java.util.HashSet<String>();
+        var random = net.minecraft.util.RandomSource.create(407);
+        for (int attempt = 0; attempt < 32; attempt++) {
+            var order = SpiritFairVisits.rotateAnchors(anchors, random);
+            seen.add(order.get(0));
+            assertEquals(java.util.Set.copyOf(anchors), java.util.Set.copyOf(order));
+            assertEquals(2, order.size());
+        }
+        assertEquals(java.util.Set.copyOf(anchors), seen);
+    }
+
     @Test
     void admissionSurvivesRestartBeforeAndAfterSuccessfulSpawn() {
         SpiritFairData data = new SpiritFairData();

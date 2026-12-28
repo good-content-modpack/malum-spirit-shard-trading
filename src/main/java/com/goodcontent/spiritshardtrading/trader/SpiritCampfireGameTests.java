@@ -90,13 +90,20 @@ public final class SpiritCampfireGameTests {
                 helper.assertTrue(matching.get(0).getUses() == 1 && offers.contains(matching.get(0)), "Catalogue reset fire stock");
                 helper.assertTrue(EconomyPolicy.wanderingRows(kind).size() >= 36, "Missing authored row");
             }
+            camp.clear(trader.getUUID());
+            var remainingVisits = TraderCampData.ordinaryTraderIds(level);
+            helper.assertTrue(!fire.validCamp(level) && TraderCampData.ordinaryTraderIds(level).equals(remainingVisits),
+                    "Checking a retired fire must not recreate its ordinary visit");
             TraderCampService.depart(trader, level);
             helper.assertTrue(level.getBlockState(boughtPos).is(SpiritCampfires.block(SpiritKind.AQUEOUS)), "Departure removed purchased fire");
             helper.succeed();
         } finally {
-            if (trader != null && !trader.isRemoved()) TraderCampService.depart(trader, level);
-            storage.set("spirit_shard_trading_trader_camp", originalCamp);
-            storage.set("spirit_shard_trading_wandering_trader", originalSchedule);
+            try {
+                if (trader != null && !trader.isRemoved()) TraderCampService.depart(trader, level);
+            } finally {
+                storage.set("spirit_shard_trading_trader_camp", originalCamp);
+                storage.set("spirit_shard_trading_wandering_trader", originalSchedule);
+            }
         }
     }
 }

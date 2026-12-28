@@ -193,10 +193,20 @@ public final class WanderingTraderGameTests {
         for (int x = -1; x <= 12; x++) {
             for (int z = -1; z <= 12; z++) helper.setBlock(new BlockPos(x, 1, z), Blocks.STONE);
         }
-        WanderingTrader trader = helper.spawn(EntityType.WANDERING_TRADER, new BlockPos(2, 2, 2));
+        var level = helper.getLevel();
+        var storage = level.getServer().overworld().getDataStorage();
+        var originalSchedule = WanderingTraderScheduleData.get(level);
+        var originalCamp = TraderCampData.get(level);
+        WanderingTraderScheduleData schedule = WanderingTraderScheduleData.load(originalSchedule.save(new net.minecraft.nbt.CompoundTag()));
+        WanderingTrader trader = EntityType.WANDERING_TRADER.create(level);
+        try {
+        storage.set("spirit_shard_trading_wandering_trader", schedule);
+        storage.set("spirit_shard_trading_trader_camp", new TraderCampData());
+        if (trader == null) throw new IllegalStateException("Cannot create scheduled fixture trader");
+        trader.moveTo(helper.absolutePos(new BlockPos(2, 2, 2)).getCenter());
+        if (!level.addFreshEntity(trader)) throw new IllegalStateException("Cannot admit scheduled fixture trader");
         WanderingTraderVisits.applyTheme(trader, WanderingTraderTheme.AQUEOUS, true);
-        WanderingTraderScheduleData schedule = WanderingTraderScheduleData.get(helper.getLevel());
-        schedule.completeVisit(helper.getLevel().getGameTime(), 1000, trader.getUUID());
+        schedule.completeVisit(level.getGameTime(), 1000, trader.getUUID());
         if (!TraderCampService.createForVisit(trader, WanderingTraderTheme.AQUEOUS)) {
             helper.fail("Scheduled trader could not find a safe campsite");
             return;
@@ -249,6 +259,14 @@ public final class WanderingTraderGameTests {
                 || schedule.activeTraderId() != null) {
             helper.fail("Sold-out trader did not leave and remove its post");
             return;
+        }
+        } finally {
+            try {
+                if (trader != null && trader.isAddedToWorld() && !trader.isRemoved()) TraderCampService.depart(trader, level);
+            } finally {
+                storage.set("spirit_shard_trading_wandering_trader", originalSchedule);
+                storage.set("spirit_shard_trading_trader_camp", originalCamp);
+            }
         }
         helper.succeed();
     }

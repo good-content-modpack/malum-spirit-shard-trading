@@ -5,6 +5,8 @@ import com.mojang.brigadier.CommandDispatcher;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.network.chat.Component;
+import java.util.function.Consumer;
+import java.util.function.Supplier;
 
 /** Permissioned server command for the owner observational export. */
 public final class ObservationalExportCommand {
@@ -18,15 +20,25 @@ public final class ObservationalExportCommand {
     }
 
     private static int export(CommandSourceStack source) {
-        if (!EconomyConfig.observationalExportEnabled()) {
-            source.sendFailure(Component.literal("Observational export is disabled by server config."));
+        return emit(EconomyConfig.observationalExportEnabled(), () -> {
+            var observations = ObservationalEconomyData.get(source.getServer().overworld());
+            return ObservationalSpiritExport.json(true, 2, observations.released(), observations.exchanges(),
+                    observations.activity(), observations.regional(), observations.purchases());
+        }, json -> source.sendSuccess(() -> Component.literal(json), false),
+                message -> source.sendFailure(Component.literal(message)));
+    }
+
+    static int emit(boolean enabled, Supplier<String> snapshot, Consumer<String> success, Consumer<String> failure) {
+        if (!enabled) {
+            failure.accept("Observational export is disabled by server config.");
             return 0;
         }
-        var server = source.getServer();
-        var observations = ObservationalEconomyData.get(server.overworld());
-        String json = ObservationalSpiritExport.json(true, 2, observations.released(),
-                observations.exchanges(), observations.activity(), observations.regional(), observations.purchases());
-        source.sendSuccess(() -> Component.literal(json), true);
-        return observations.released().size();
+        String json = snapshot.get();
+        if (json.isEmpty()) {
+            failure.accept("Observational snapshot could not be exported.");
+            return 0;
+        }
+        success.accept(json);
+        return 1;
     }
 }

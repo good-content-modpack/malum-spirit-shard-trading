@@ -99,6 +99,15 @@ final class SpiritDropMappingTest {
     }
 
     @Test
+    void releaseCountsOnlyAcceptedPickupsAndNeverTreatsEmptyDropsAsActivity() {
+        var rejected = new ItemStack(Items.LAPIS_LAZULI, 32);
+        var credited = new ItemStack(Items.COAL, 7);
+        var inputs = List.of(rejected, ItemStack.EMPTY, credited);
+        assertEquals(List.of(credited), SpiritAcquisition.acceptedSpawns(inputs, stack -> stack.is(Items.COAL)));
+        assertTrue(SpiritAcquisition.acceptedSpawns(inputs, stack -> false).isEmpty());
+    }
+
+    @Test
     void dividesLargeCountsIntoValidStacksWithoutLosingValue() {
         List<ItemStack> drops = SpiritAcquisition.mapDrops(List.of(new ItemStack(Items.BLAZE_POWDER, 130)),
                 SpiritDropMappingTest::nativeIdentity, SpiritDropMappingTest::commerceItem);

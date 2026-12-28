@@ -136,12 +136,31 @@ public final class EconomyPolicy {
     }
 
     private static List<VillagerRow> tempoVillagerRows() {
-        String[] results = {"minecraft:clock", "minecraft:compass", "minecraft:repeater", "minecraft:comparator", "minecraft:redstone", "minecraft:redstone_torch", "minecraft:daylight_detector", "minecraft:observer", "minecraft:piston", "minecraft:sticky_piston", "minecraft:slime_ball", "minecraft:honey_bottle", "minecraft:sugar", "minecraft:rabbit_foot", "minecraft:feather", "minecraft:ender_pearl", "minecraft:chorus_fruit", "minecraft:firework_rocket", "minecraft:oak_boat", "minecraft:minecart", "minecraft:rail", "minecraft:powered_rail", "minecraft:detector_rail", "minecraft:activator_rail", "minecraft:tripwire_hook", "minecraft:lead", "minecraft:saddle", "minecraft:carrot_on_a_stick", "minecraft:warped_fungus_on_a_stick", "minecraft:map", "minecraft:recovery_compass", "minecraft:spyglass", "minecraft:lightning_rod", "minecraft:amethyst_shard", "minecraft:echo_shard"};
-        java.util.concurrent.atomic.AtomicInteger index = new java.util.concurrent.atomic.AtomicInteger();
-        return DOCUMENT.villagerRows().stream().filter(row -> row.spirit().equals("arcane"))
-                .map(row -> new VillagerRow("tempo", row.level(), row.cost(),
-                        new StackSpec(results[index.getAndIncrement()], row.result().count()), row.maxUses(), row.xp())).toList();
+        // Economy/tier metadata follows the template, but quantities belong to the actual goods.
+        List<StackSpec> results = List.of(
+                vanillaStack("clock", 1), vanillaStack("compass", 8), vanillaStack("repeater", 1),
+                vanillaStack("comparator", 8), vanillaStack("redstone", 3), vanillaStack("redstone_torch", 2),
+                vanillaStack("daylight_detector", 1), vanillaStack("observer", 8), vanillaStack("piston", 2),
+                vanillaStack("sticky_piston", 1), vanillaStack("slime_ball", 8), vanillaStack("honey_bottle", 2),
+                vanillaStack("sugar", 1), vanillaStack("rabbit_foot", 8), vanillaStack("feather", 2),
+                vanillaStack("ender_pearl", 1), vanillaStack("chorus_fruit", 1), vanillaStack("firework_rocket", 1),
+                vanillaStack("oak_boat", 1), vanillaStack("minecart", 1), vanillaStack("rail", 12),
+                vanillaStack("powered_rail", 4), vanillaStack("detector_rail", 4), vanillaStack("activator_rail", 2),
+                vanillaStack("tripwire_hook", 8), vanillaStack("lead", 2), vanillaStack("saddle", 1),
+                vanillaStack("carrot_on_a_stick", 1), vanillaStack("warped_fungus_on_a_stick", 1), vanillaStack("map", 4),
+                vanillaStack("recovery_compass", 1), vanillaStack("spyglass", 1), vanillaStack("lightning_rod", 2),
+                vanillaStack("amethyst_shard", 16), vanillaStack("echo_shard", 32));
+        List<VillagerRow> template = DOCUMENT.villagerRows().stream().filter(row -> row.spirit().equals("arcane")).toList();
+        if (template.size() != results.size()) throw new IllegalStateException("Motion villager goods/template size mismatch");
+        return java.util.stream.IntStream.range(0, results.size()).mapToObj(index -> {
+            VillagerRow row = template.get(index);
+            return new VillagerRow("tempo", row.level(), row.cost(), results.get(index), row.maxUses(), row.xp());
+        }).toList();
     }
+    private static StackSpec vanillaStack(String path, int count) {
+        return new StackSpec("minecraft:" + path, count);
+    }
+
     private static List<WanderingRow> tempoWanderingRows() {
         String[] results = {"minecraft:clock", "minecraft:repeater", "minecraft:comparator", "minecraft:observer", "minecraft:slime_ball", "minecraft:ender_pearl", "minecraft:chorus_fruit", "minecraft:firework_rocket", "minecraft:rail", "minecraft:powered_rail", "minecraft:lead", "minecraft:saddle", "minecraft:spyglass"};
         java.util.concurrent.atomic.AtomicInteger index = new java.util.concurrent.atomic.AtomicInteger();

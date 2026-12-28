@@ -48,6 +48,10 @@ public final class AuthoredStockLedger {
             int count = oldKey.lastIndexOf('#');
             if (output < 0 || count <= output + 2) continue;
             String commodity = oldKey.substring(output + 2, count);
+            if (net.minecraft.resources.ResourceLocation.tryParse(commodity) == null) continue;
+            try {
+                if (Integer.parseInt(oldKey, count + 1, oldKey.length(), 10) <= 0) continue;
+            } catch (NumberFormatException malformedCount) { continue; }
             int units = Math.max(0, tag.getInt(oldKey));
             if (!commodity.isBlank()) {
                 // The old per-offer entries can sum beyond one int balance. Do not

@@ -31,6 +31,41 @@ final class WanderingTraderScheduleDataTest {
     }
 
     @Test
+    void currentSaveRequiresATypedDeadlineButKeepsAnOverdueVisit() {
+        var initial = new WanderingTraderScheduleData();
+        initial.initializeIfNeeded(100, 60_000);
+        for (int bad = 0; bad < 3; bad++) {
+            var nbt = initial.save(new CompoundTag());
+            if (bad == 0) nbt.remove("NextAttemptGameTime");
+            if (bad == 1) nbt.putInt("NextAttemptGameTime", 60_100);
+            if (bad == 2) nbt.putLong("NextAttemptGameTime", -1);
+            var restored = WanderingTraderScheduleData.load(nbt);
+            assertFalse(restored.initialized());
+            assertFalse(restored.isVisitDue(100_000));
+            restored.initializeIfNeeded(100_000, 60_000);
+            assertEquals(160_000, restored.nextAttemptGameTime());
+        }
+        var overdue = WanderingTraderScheduleData.load(initial.save(new CompoundTag()));
+        assertTrue(overdue.isVisitDue(100_000));
+        assertEquals(60_100, overdue.nextAttemptGameTime());
+    }
+
+    @Test
+    void clearingAnOlderVisitDoesNotChangeTheLatestTraderOrDeadline() {
+        var schedule = new WanderingTraderScheduleData();
+        var old = UUID.randomUUID();
+        var latest = UUID.randomUUID();
+        schedule.completeVisit(100, 60_000, old);
+        schedule.completeVisit(200, 60_000, latest);
+        schedule.clearActiveTraderIf(old);
+        assertEquals(latest, schedule.activeTraderId());
+        schedule.clearActiveTraderIf(latest);
+        var saved = WanderingTraderScheduleData.load(schedule.save(new CompoundTag()));
+        assertNull(saved.activeTraderId());
+        assertEquals(60_200, saved.nextAttemptGameTime());
+    }
+
+    @Test
     void retryDoesNotAdvanceThemeAndSavedStateRoundTrips() {
         final WanderingTraderScheduleData schedule = new WanderingTraderScheduleData();
         schedule.initializeIfNeeded(0L, 48_000);
@@ -67,6 +102,16 @@ final class WanderingTraderScheduleDataTest {
         loaded.clearActiveTrader();
         assertEquals(60_500, loaded.nextAttemptGameTime());
         assertEquals(168_000, WanderingTraderVisits.VISIT_TICKS);
+    }
+
+    @Test
+    void savedThemeAliasesRequireAnOwnedNamespace() {
+        var expected = com.goodcontent.spiritshardtrading.spirit.SpiritKind.POWER;
+        assertEquals(expected, com.goodcontent.spiritshardtrading.spirit.SpiritKind.fromId("malum:arcane_spirit"));
+        assertEquals(expected, com.goodcontent.spiritshardtrading.spirit.SpiritKind.fromId("spirit_shard_trading:power_spirit"));
+        for (String invalid : java.util.List.of("othermod:power_spirit", ":power", "malum::arcane", "Malum:arcane")) {
+            assertNull(com.goodcontent.spiritshardtrading.spirit.SpiritKind.fromId(invalid));
+        }
     }
 
     @Test

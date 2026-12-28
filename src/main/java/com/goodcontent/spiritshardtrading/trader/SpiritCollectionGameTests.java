@@ -29,10 +29,24 @@ public final class SpiritCollectionGameTests {
     @GameTest(templateNamespace = BetterSpiritCommerce.MOD_ID, template = "empty")
     public static void pickupListenerRecordsOnlyCommerceCurrencyAndSurvivesSpending(GameTestHelper helper) {
         var level = helper.getLevel();
+        var overworld = level.getServer().overworld();
+        var storage = overworld.getDataStorage();
+        var original = SpiritCollectionHistory.get(overworld);
+        var history = new SpiritCollectionHistory();
+        storage.set(SpiritCollectionHistory.DATA_NAME, history);
+        try {
+            testPickupHistory(helper, history);
+        } finally {
+            storage.set(SpiritCollectionHistory.DATA_NAME, original);
+        }
+        helper.succeed();
+    }
+
+    private static void testPickupHistory(GameTestHelper helper, SpiritCollectionHistory history) {
+        var level = helper.getLevel();
         var player = FakePlayerFactory.get(level, new GameProfile(UUID.randomUUID(), "pickup-history"));
         player.setGameMode(GameType.SURVIVAL);
         long now = level.getServer().overworld().getGameTime();
-        var history = SpiritCollectionHistory.get(level);
         MinecraftForge.EVENT_BUS.post(new SpiritAcquiredEvent(player, CurrencyIdentity.WORK.itemId(), 9, UUID.randomUUID()));
         MinecraftForge.EVENT_BUS.post(new SpiritAcquiredEvent(player, new ResourceLocation("malum:arcane_spirit"), 100, UUID.randomUUID()));
         // Exercise the real native collect method and its production mixin, including optional pouch insertion.
@@ -72,7 +86,6 @@ public final class SpiritCollectionGameTests {
         MinecraftForge.EVENT_BUS.post(new SpiritAcquiredEvent(player, CurrencyIdentity.WORK.itemId(), 7, UUID.randomUUID()));
         helper.assertTrue(history.weights(player.getUUID(), now)[CurrencyIdentity.WORK.ordinal()] == Math.sqrt(expected[CurrencyIdentity.WORK.ordinal()]),
                 "Spectators must not influence a market");
-        helper.succeed();
     }
 
     @GameTest(templateNamespace = BetterSpiritCommerce.MOD_ID, template = "empty")

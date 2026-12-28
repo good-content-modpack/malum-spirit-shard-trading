@@ -1,10 +1,16 @@
 package com.goodcontent.spiritshardtrading.trader;
 
 import com.goodcontent.spiritshardtrading.mixin.UseItemGoalAccessor;
+import java.util.IdentityHashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.ai.goal.RandomStrollGoal;
@@ -19,7 +25,7 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.event.entity.EntityJoinLevelEvent;
 import net.minecraftforge.event.entity.living.LivingDeathEvent;
-import net.minecraftforge.event.level.BlockEvent;
+import net.minecraftforge.event.server.ServerStoppedEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.event.TickEvent;
@@ -32,7 +38,8 @@ public final class TraderCampService {
     private static final String CHECK_TICK_TAG = "spirit_shard_trading:camp_check_tick";
     private static final String STUCK_TICKS_TAG = "spirit_shard_trading:camp_stuck_ticks";
     private static final int STOCK_CHECK_INTERVAL = 20;
-    private static final int MOVE_FALLBACK_TICKS = 600;
+    private record Placement(TraderCampPostBlockEntity post, UUID owner) {}
+    private static final Map<ServerLevel, Map<BlockPos, Placement>> PLACEMENTS = new IdentityHashMap<>();
 
     private TraderCampService() { }
 
@@ -54,8 +61,9 @@ public final class TraderCampService {
         if (fair) trader.getPersistentData().putBoolean(SpiritFairVisits.FAIR_TAG, true);
         post.bind(trader, theme);
         retarget(trader, candidate, facing);
-        (fair ? TraderCampData.fair(level, trader.getUUID()) : TraderCampData.ordinary(level, trader.getUUID()))
-                .setTarget(trader.getUUID(), level.dimension().location().toString(), candidate, facing);
+        TraderCampData camp = fair ? TraderCampData.fair(level, trader.getUUID()) : TraderCampData.ordinary(level, trader.getUUID());
+        camp.setTarget(trader.getUUID(), level.dimension().location().toString(), candidate, facing);
+        if (fair) SpiritFairVisits.rememberWindow(camp, trader);
         installCampGoals(trader);
         return true;
     }
@@ -69,9 +77,7 @@ public final class TraderCampService {
                 if (level.hasChunksAt(pos.offset(-3, -1, -3), pos.offset(3, 3, 3))
                         && level.getWorldBorder().isWithinBounds(pos)
                         && level.isEmptyBlock(pos) && level.getBlockState(pos.below()).isFaceSturdy(level, pos.below(), Direction.UP)
-                        && (!fair || level.isEmptyBlock(pos.relative(facing)) && level.isEmptyBlock(pos.relative(facing).above())
-                                && level.getBlockState(pos.relative(facing).below()).isValidSpawn(
-                                level, pos.relative(facing).below(), net.minecraft.world.entity.EntityType.WANDERING_TRADER))
+                        && hasStandingSpace(level, pos, facing, fair)
                         && level.isEmptyBlock(pos.above())
                         && level.noCollision(null, new AABB(pos).inflate(1.6D, 0.0D, 1.6D))) {
                     return pos;
@@ -79,6 +85,24 @@ public final class TraderCampService {
             }
         }
         return null;
+    }
+
+    private static boolean hasStandingSpace(ServerLevel level, BlockPos post, Direction facing, boolean fair) {
+        BlockPos front = post.relative(facing);
+        if (fair) return safeStandingSpace(level, front) && level.getBlockState(front.below()).isValidSpawn(
+                level, front.below(), net.minecraft.world.entity.EntityType.WANDERING_TRADER);
+        return standingOptions(front).stream().filter(pos -> !pos.equals(post)).anyMatch(pos -> safeStandingSpace(level, pos));
+    }
+
+    private static List<BlockPos> standingOptions(BlockPos front) {
+        return List.of(front, front.north(), front.south(), front.east(), front.west());
+    }
+
+    static boolean safeStandingSpace(ServerLevel level, BlockPos feet) {
+        return level.isInWorldBounds(feet.below()) && level.isInWorldBounds(feet.above())
+                && level.getWorldBorder().isWithinBounds(feet) && level.hasChunksAt(feet.below(), feet.above())
+                && level.getBlockState(feet.below()).isFaceSturdy(level, feet.below(), Direction.UP)
+                && level.isEmptyBlock(feet) && level.isEmptyBlock(feet.above());
     }
 
     public static void restoreOnJoin(final WanderingTrader trader) {
@@ -111,10 +135,6 @@ public final class TraderCampService {
     }
 
     static void retarget(final WanderingTrader trader, final BlockPos post, final Direction facing) {
-        if (trader.getPersistentData().contains(CAMP_POS_TAG)
-                && (trader.getPersistentData().getLong(CAMP_POS_TAG) != post.asLong() || facing(trader) != facing)) {
-            TraderCampFireService.remove((ServerLevel) trader.level(), TraderCampData.forTrader(trader), trader.getUUID());
-        }
         trader.getPersistentData().putLong(CAMP_POS_TAG, post.asLong());
         trader.getPersistentData().putString(CAMP_FACING_TAG, facing.getName());
         trader.getPersistentData().remove(STUCK_TICKS_TAG);
@@ -154,11 +174,25 @@ public final class TraderCampService {
         }
     }
 
+    static void deferPlacedPost(ServerLevel level, BlockPos pos, TraderCampPostBlockEntity post) {
+        PLACEMENTS.computeIfAbsent(level, ignored -> new LinkedHashMap<>())
+                .put(pos.immutable(), new Placement(post, post.traderId()));
+    }
+
+    private static void commitPlacedPosts(ServerLevel level) {
+        var pending = PLACEMENTS.remove(level);
+        if (pending == null) return;
+        pending.forEach((pos, placement) -> {
+            var post = placement.post();
+            if (placement.owner() != null && placement.owner().equals(post.traderId())
+                    && !post.isRemoved() && level.hasChunkAt(pos) && level.getBlockEntity(pos) == post
+                    && level.getBlockState(pos).is(TraderCampRegistries.POST.get())) post.retargetLinkedTrader();
+        });
+    }
+
     @SubscribeEvent
-    public static void onPostPlaced(final BlockEvent.EntityPlaceEvent event) {
-        if (!(event.getLevel() instanceof ServerLevel level)
-                || !(level.getBlockEntity(event.getPos()) instanceof TraderCampPostBlockEntity post)) return;
-        post.retargetLinkedTrader();
+    public static void onServerStopped(ServerStoppedEvent event) {
+        PLACEMENTS.keySet().removeIf(level -> level.getServer() == event.getServer());
     }
 
     @SubscribeEvent
@@ -170,7 +204,9 @@ public final class TraderCampService {
 
     @SubscribeEvent
     public static void onServerTick(final TickEvent.ServerTickEvent event) {
-        if (event.phase != TickEvent.Phase.END || event.getServer().getTickCount() % STOCK_CHECK_INTERVAL != 0) return;
+        if (event.phase != TickEvent.Phase.END) return;
+        if (!PLACEMENTS.isEmpty()) event.getServer().getAllLevels().forEach(TraderCampService::commitPlacedPosts);
+        if (event.getServer().getTickCount() % STOCK_CHECK_INTERVAL != 0) return;
         ServerLevel level = event.getServer().overworld();
         expireOrdinaryVisits(level);
         for (UUID traderId : TraderCampData.ordinaryTraderIds(level)) {
@@ -192,11 +228,8 @@ public final class TraderCampService {
             if (!camp.expired(level.getGameTime()) && (entity == null || entity.isAlive())) continue;
             if (entity instanceof WanderingTrader trader) depart(trader, level);
             else {
-                TraderCampFireService.remove(level, camp, id);
-                BlockPos pos = camp.targetPos();
-                if (level.hasChunkAt(pos) && level.getBlockEntity(pos) instanceof TraderCampPostBlockEntity post
-                        && id.equals(post.traderId())) level.setBlock(pos, Blocks.AIR.defaultBlockState(), 3);
-                camp.clear(id);
+                removeOwnedCamp(level, camp, id, null);
+                WanderingTraderScheduleData.get(level).clearActiveTraderIf(id);
             }
         }
     }
@@ -211,21 +244,26 @@ public final class TraderCampService {
     static void depart(final WanderingTrader trader, final ServerLevel level) {
         TraderCampData camp = TraderCampData.forTrader(trader);
         boolean fair = SpiritFairVisits.isFair(trader);
-        TraderCampFireService.remove(level, camp, trader.getUUID());
-        BlockPos postPos = fair && camp.belongsTo(trader.getUUID()) ? camp.targetPos()
-                : BlockPos.of(trader.getPersistentData().getLong(CAMP_POS_TAG));
-        ServerLevel campLevel = fair ? level.getServer().overworld() : level;
-        if (trader.getPersistentData().contains(CAMP_POS_TAG) && campLevel.hasChunkAt(postPos)
-                && campLevel.getBlockEntity(postPos) instanceof TraderCampPostBlockEntity post
-                && trader.getUUID().equals(post.traderId())) {
-            campLevel.setBlock(postPos, Blocks.AIR.defaultBlockState(), 3);
-        }
-        camp.clear(trader.getUUID());
-        if (!fair) {
-            WanderingTraderScheduleData schedule = WanderingTraderScheduleData.get(level);
-            if (trader.getUUID().equals(schedule.activeTraderId())) schedule.clearActiveTrader();
-        }
+        BlockPos fallback = trader.getPersistentData().contains(CAMP_POS_TAG, net.minecraft.nbt.Tag.TAG_LONG)
+                ? BlockPos.of(trader.getPersistentData().getLong(CAMP_POS_TAG)) : null;
+        removeOwnedCamp(fair ? level.getServer().overworld() : level, camp, trader.getUUID(), fallback);
+        if (!fair) WanderingTraderScheduleData.get(level).clearActiveTraderIf(trader.getUUID());
         trader.discard();
+    }
+
+    static void removeOwnedCamp(ServerLevel source, TraderCampData camp, UUID trader, BlockPos fallback) {
+        boolean recorded = camp.belongsTo(trader);
+        ResourceLocation dimension = recorded ? ResourceLocation.tryParse(camp.dimension()) : null;
+        ServerLevel level = recorded ? dimension == null ? null : source.getServer().getLevel(ResourceKey.create(Registries.DIMENSION, dimension)) : source;
+        BlockPos postPos = recorded ? camp.targetPos() : fallback;
+        if (level != null) {
+            if (recorded) TraderCampFireService.remove(level, camp, trader);
+            if (postPos != null && level.hasChunkAt(postPos)
+                    && level.getBlockEntity(postPos) instanceof TraderCampPostBlockEntity post && trader.equals(post.traderId())) {
+                level.removeBlock(postPos, false);
+            }
+        }
+        camp.clear(trader);
     }
 
     static boolean hasReachedCamp(final WanderingTrader trader) {
@@ -235,9 +273,8 @@ public final class TraderCampService {
     static boolean moveToCamp(final WanderingTrader trader) {
         if (!(trader.level() instanceof ServerLevel level)) return false;
         BlockPos target = targetPosition(trader);
-        for (BlockPos candidate : List.of(target, target.north(), target.south(), target.east(), target.west())) {
-            if (level.getBlockState(candidate.below()).isFaceSturdy(level, candidate.below(), Direction.UP)
-                    && level.isEmptyBlock(candidate) && level.isEmptyBlock(candidate.above())
+        for (BlockPos candidate : standingOptions(target)) {
+            if (safeStandingSpace(level, candidate)
                     && level.noCollision(trader, trader.getBoundingBox().move(
                             candidate.getX() + 0.5D - trader.getX(), candidate.getY() - trader.getY(),
                             candidate.getZ() + 0.5D - trader.getZ()))) {

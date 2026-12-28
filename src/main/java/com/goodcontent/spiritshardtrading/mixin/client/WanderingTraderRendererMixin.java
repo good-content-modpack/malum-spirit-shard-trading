@@ -2,7 +2,7 @@ package com.goodcontent.spiritshardtrading.mixin.client;
 
 import com.goodcontent.spiritshardtrading.BetterSpiritCommerce;
 import com.goodcontent.spiritshardtrading.trader.WanderingTraderTheme;
-import com.goodcontent.spiritshardtrading.trader.WanderingTraderVisits;
+import com.goodcontent.spiritshardtrading.trader.TraderThemeSync;
 import net.minecraft.client.renderer.entity.WanderingTraderRenderer;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.npc.WanderingTrader;
@@ -19,7 +19,7 @@ public abstract class WanderingTraderRendererMixin {
     private void betterContentEconomy$spiritRobe(
             final WanderingTrader trader, final CallbackInfoReturnable<ResourceLocation> callback) {
         WanderingTraderTheme theme = WanderingTraderTheme.fromId(
-                trader.getPersistentData().getString(WanderingTraderVisits.THEME_TAG));
+                ((TraderThemeSync) trader).spiritShardTrading$themeId());
         if (theme != null) callback.setReturnValue(new ResourceLocation(
                 BetterSpiritCommerce.MOD_ID, "textures/entity/wandering_trader/" + theme.id() + ".png"));
     }

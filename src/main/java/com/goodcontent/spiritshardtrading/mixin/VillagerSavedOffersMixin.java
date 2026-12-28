@@ -22,7 +22,7 @@ abstract class VillagerSavedOffersMixin extends AbstractVillager {
     private void betterContentEconomy$recoverEmptySavedStock(CompoundTag saved, CallbackInfo ci) {
         // Vanilla has now loaded both the profession and Offers. Reset only an explicitly
         // empty list to its uninitialized state; exhausted offers still have rows and uses.
-        if (level() instanceof ServerLevel && saved.contains("Offers", CompoundTag.TAG_COMPOUND)
+        if (level() instanceof ServerLevel && VillagerCatalogue.hasExplicitEmptyOffers(saved)
                 && offers != null && offers.isEmpty()
                 && VillagerCatalogue.suppliesStock(((Villager) (Object) this).getVillagerData().getProfession())) {
             offers = null;

@@ -17,8 +17,9 @@ public final class SpiritCollectionHistory extends SavedData {
     static final int RECENT_DAYS = 10;
     static final long DAY_TICKS = 24_000L;
     static final double RANDOM_VISIT_CHANCE = 0.15;
-    private static final String DATA_NAME = "spirit_shard_trading_collection_history";
+    static final String DATA_NAME = "spirit_shard_trading_collection_history";
     private final Map<UUID, TreeMap<Long, long[]>> players = new HashMap<>();
+    private long lastPruneDay = -1;
 
     public static SpiritCollectionHistory get(ServerLevel level) {
         // One clock and store for pickups in every dimension; sleep/daytime changes do not age it.
@@ -31,12 +32,33 @@ public final class SpiritCollectionHistory extends SavedData {
         long day = gameTime / DAY_TICKS;
         TreeMap<Long, long[]> days = players.computeIfAbsent(player, ignored -> new TreeMap<>());
         days.headMap(day - RECENT_DAYS + 1, false).clear();
+        // Recording on the restored clock starts a new timeline for this collector.
+        days.tailMap(day, false).clear();
         long[] counts = days.computeIfAbsent(day, ignored -> new long[CurrencyIdentity.values().length]);
         int index = identity.ordinal();
         counts[index] = counts[index] > Long.MAX_VALUE - count ? Long.MAX_VALUE : counts[index] + count;
-        // Bound retained history even if a clock is restored backwards.
-        while (days.size() > RECENT_DAYS) days.pollFirstEntry();
         setDirty();
+    }
+
+    void pruneExpired(long gameTime) {
+        if (gameTime < 0) return;
+        long day = gameTime / DAY_TICKS;
+        if (lastPruneDay == day) return;
+        lastPruneDay = day;
+        boolean changed = false;
+        for (var iterator = players.values().iterator(); iterator.hasNext();) {
+            var days = iterator.next();
+            var expired = days.headMap(day - RECENT_DAYS + 1, false);
+            if (!expired.isEmpty()) {
+                expired.clear();
+                changed = true;
+            }
+            if (days.isEmpty()) {
+                iterator.remove();
+                changed = true;
+            }
+        }
+        if (changed) setDirty();
     }
 
     double[] weights(UUID player, long gameTime) {

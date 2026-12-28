@@ -53,7 +53,7 @@ class NativeDiagnosticsTest(unittest.TestCase):
         end2, start3 = warning - 7, warning + 1
         def stamp(line, mono):
             wall = datetime.datetime(2026, 10, 17, 11, 31, 0) + datetime.timedelta(milliseconds=mono - 100000)
-            return line.replace('17Oct2026 11:31:27.496', wall.strftime('%d%b%Y %H:%M:%S.%f')[:-3])
+            return line.replace('17Oct2026 11:31:27.496', d.format_forge_timestamp(wall))
         def timing(index, phase, mono, next_tick):
             counter = index - (phase == 'START')
             return stamp(record(f"SPIRIT_NATIVE_TICK_TIMING nonce={self.metadata['nonce']} index={index} phase={phase} tick_count={counter} mono_ns={mono * 1000000} mono_ms={mono} sample_end_ns={mono * 1000000} next_tick_ms={next_tick}",
@@ -67,10 +67,65 @@ class NativeDiagnosticsTest(unittest.TestCase):
                 timing(2, 'END', end2, 100100), lag,
                 timing(3, 'START', start3, next3), timing(3, 'END', start3 + 100, next3)]
 
+    def test_english_timestamp_protocol_is_explicit_and_validates_the_calendar(self):
+        sample = datetime.datetime(2026, 12, 28, 1, 2, 3, 456000)
+        self.assertEqual('28Dec2026 01:02:03.456', d.format_forge_timestamp(sample))
+        self.assertEqual(sample, d.parse_forge_timestamp('28Dec2026 01:02:03.456'))
+        with self.assertRaises(ValueError):
+            d.parse_forge_timestamp('99Oct2026 01:02:03.456')
+
+    def test_zero_failure_summaries_do_not_mask_real_errors(self):
+        for message in ('Script validation complete: 0 failures', 'Mixin checks: 0 failed'):
+            self.assertFalse(d.operation_failed(record(message, level='INFO').rstrip()))
+            self.assertTrue(d.operation_failed(record(message, level='ERROR').rstrip()))
+            self.assertTrue(d.operation_failed(record(message + '; registry load failed', level='INFO').rstrip()))
+
+    def test_invalid_duplicate_timestamps_and_oversized_telemetry_invalidate_causal_evidence(self):
+        source = self.delayed()
+        for index, flag in ((0, 'startup_boundary_valid'), (1, 'tick_timing_valid')):
+            duplicate = '99' + source[index][3:]  # keep Mine/Forge header shape with an invalid calendar day
+            duplicate = '[' + duplicate
+            diagnostics = {}
+            d._inspect_evidence([*source, duplicate], self.metadata, diagnostics)
+            self.assertFalse(diagnostics[flag])
+            self.assertFalse(diagnostics['performance_diagnostics'][0]['accepted'])
+        import re
+        for replacement in ('9' * 5000, str(1 << 63)):
+            rows = list(source)
+            rows[1] = re.sub(r'mono_ns=\d+', 'mono_ns=' + replacement, rows[1])
+            diagnostics = {}
+            d._inspect_evidence(rows, self.metadata, diagnostics)
+            self.assertFalse(diagnostics['tick_timing_valid'])
+            self.assertFalse(diagnostics['performance_diagnostics'][0]['accepted'])
+
     def test_current_pinned_native_inputs_authorize_the_exact_cases(self):
         # Full repository gate retains direct native-input validation; synthetic tests
         # below do not claim these archives were rebuilt or native execution passed.
         d.validate_inputs()
+
+    def test_validate_inputs_rejects_duplicate_mapped_class(self):
+        contents = io.BytesIO()
+        name = 'net/minecraft/server/MinecraftServer.class'
+        with zipfile.ZipFile(contents, 'w') as jar:
+            jar.writestr(name, b'first')
+            with self.assertWarns(UserWarning):
+                jar.writestr(name, b'second')
+        with tempfile.TemporaryDirectory() as temp:
+            mapped = Path(temp) / 'mapped.jar'
+            mapped.write_bytes(contents.getvalue())
+            with patch.object(d, 'MAPPED', mapped), patch.object(d, 'NETTY', mapped), \
+                 patch.object(d, 'LANGUAGES', {}), patch.object(d, 'check_hash'):
+                with self.assertRaisesRegex(ValueError, 'expected exactly one archive entry'):
+                    d.validate_inputs()
+
+    def test_message_free_throwable_headers_fail_with_or_without_envelope(self):
+        messages = ['Exception in thread "worker" java.lang.NullPointerException',
+                    'java.lang.StackOverflowError', 'Caused by: java.io.EOFException']
+        for message in messages:
+            for header in (message, record(message)):
+                with self.subTest(header=header):
+                    failures, _ = d.scan_operations([header, '\tat example.Work.run(Work.java:12)'])
+                    self.assertEqual([1], [number for number, _ in failures])
 
     def test_exact_compatibility_categories_are_observations_not_quotas(self):
         lines = []
@@ -210,6 +265,8 @@ class OptionalNativeProbeTest(unittest.TestCase):
                      self.jarjar().replace('AbstractJarFileDependencyLocator/', 'OtherLocator/'),
                      self.jarjar().replace('metadata.json', 'required.json'),
                      self.jarjar().replace('nativeFixture', 'nativeFixture AssertionError: invariant'),
+                     self.jarjar().replace('nativeFixture', 'nativeFixture java.lang.IllegalStateException: broken'),
+                     self.jarjar().replace('nativeFixture', 'nativeFixture java.lang.IllegalStateException'),
                      self.jarjar().replace('nativeFixture', 'nativeFixture OutOfMemoryError: heap'),
                      self.jarjar().replace('it does not contain dependency information.', 'JSON is malformed.'),
                      self.jarjar().rstrip() + ' java.lang.AssertionError: failure',

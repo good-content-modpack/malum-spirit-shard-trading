@@ -16,8 +16,13 @@ public final class OutputPolicyRegistry<K,T> {
     }
     private final Map<K,Predicate<T>> providers = new LinkedHashMap<>();
     private final UnaryOperator<T> isolate;
+    private final Predicate<T> empty;
     private boolean frozen;
-    public OutputPolicyRegistry(UnaryOperator<T> isolate) { this.isolate = Objects.requireNonNull(isolate); }
+    public OutputPolicyRegistry(UnaryOperator<T> isolate) { this(isolate, ignored -> false); }
+    public OutputPolicyRegistry(UnaryOperator<T> isolate, Predicate<T> empty) {
+        this.isolate = Objects.requireNonNull(isolate);
+        this.empty = Objects.requireNonNull(empty);
+    }
 
     public synchronized void register(K owner, Predicate<T> allowed) {
         Objects.requireNonNull(owner); Objects.requireNonNull(allowed);
@@ -42,7 +47,7 @@ public final class OutputPolicyRegistry<K,T> {
     /** Re-evaluate current policy immediately BEFORE the real transaction callback. No refund path needed. */
     public boolean commitIfAllowed(Iterable<T> generatedOutputs, BooleanSupplier transaction) {
         Objects.requireNonNull(generatedOutputs); Objects.requireNonNull(transaction);
-        for (T output : generatedOutputs) if (!allows(output)) return false;
+        for (T output : generatedOutputs) if (!empty.test(Objects.requireNonNull(output)) && !allows(output)) return false;
         return transaction.getAsBoolean();
     }
 }

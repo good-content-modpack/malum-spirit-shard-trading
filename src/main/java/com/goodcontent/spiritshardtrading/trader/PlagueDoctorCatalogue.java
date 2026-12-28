@@ -7,7 +7,9 @@ import com.goodcontent.spiritshardtrading.spirit.SpiritKind;
 import com.goodcontent.spiritshardtrading.spirit.CurrencyIdentity;
 import com.goodcontent.spiritshardtrading.registry.CurrencyItems;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.stream.Collectors;
 import java.util.UUID;
 import java.util.function.Predicate;
 import net.minecraft.resources.ResourceLocation;
@@ -52,8 +54,7 @@ public final class PlagueDoctorCatalogue {
                 break;
             }
         }
-        List<EconomyPolicy.PlagueDoctorRow> selected = selectRows(doctor.getUUID(), day,
-                PlagueDoctorCatalogue::isAvailableItem);
+        List<EconomyPolicy.PlagueDoctorRow> selected = eligibleRows(doctor, day);
         return isAuthoredDailyOffer(offerIndex, data.getInt(DAILY_OFFER_COUNT_TAG),
                 data.getInt(VERSION_TAG), day, data.getLong(DAY_TAG), selected, signature(offer));
     }
@@ -97,46 +98,66 @@ public final class PlagueDoctorCatalogue {
     }
 
     static void ensureOffers(final AbstractVillager doctor, final MerchantOffers offers, final long day) {
-        offers.removeIf(offer -> !RenewableAcquisitionPolicy.allowsMerchant(doctor,offer.getResult()));
+        offers.removeIf(offer -> !RenewableAcquisitionPolicy.allowsMerchant(doctor, offer.getResult()));
         var data = doctor.getPersistentData();
         boolean current = data.getInt(VERSION_TAG) == VERSION && data.getLong(DAY_TAG) == day;
-        if (current && !offers.isEmpty()) {
-            if (!data.contains(DAILY_OFFER_COUNT_TAG)) {
-                data.putInt(DAILY_OFFER_COUNT_TAG, authoredPrefixCount(doctor.getUUID(), day, offers));
-            }
+        List<EconomyPolicy.PlagueDoctorRow> selected = eligibleRows(doctor, day);
+        if (current && matchesPrefix(selected, offers)) {
+            data.putInt(DAILY_OFFER_COUNT_TAG, selected.size());
             return;
         }
         if (doctor.getTradingPlayer() != null) return;
 
-        List<EconomyPolicy.PlagueDoctorRow> selected = selectRows(doctor.getUUID(), day,
-                PlagueDoctorCatalogue::isAvailableItem);
+        var spent = new HashMap<DailyOfferSignature, Integer>();
+        var supplemental = new ArrayList<MerchantOffer>();
+        if (current) {
+            var known = EconomyPolicy.plagueDoctorRows().stream().map(PlagueDoctorCatalogue::signature).collect(Collectors.toSet());
+            int limit = data.contains(DAILY_OFFER_COUNT_TAG) ? data.getInt(DAILY_OFFER_COUNT_TAG) : DAILY_OFFERS;
+            int index = 0;
+            while (index < offers.size() && index < limit && known.contains(signature(offers.get(index)))) {
+                MerchantOffer old = offers.get(index++);
+                spent.merge(signature(old), Math.max(0, old.getUses()), Math::max);
+            }
+            supplemental.addAll(offers.subList(index, offers.size()));
+        }
         offers.clear();
         for (EconomyPolicy.PlagueDoctorRow row : selected) {
             Item payment = CurrencyItems.item(row.kind().currencyIdentity()).get();
             Item result = item(new ResourceLocation(row.result().id()));
-            if (payment == Items.AIR || result == Items.AIR
-                    || !RenewableAcquisitionPolicy.allows(new ItemStack(result,row.result().count()))) continue;
-            offers.add(new MerchantOffer(new ItemStack(payment, row.cost()),
-                    new ItemStack(result, row.result().count()), row.maxUses(), row.xp(), 0.0F));
+            if (payment == Items.AIR || result == Items.AIR) continue;
+            int uses = Math.min(row.maxUses(), spent.getOrDefault(signature(row), 0));
+            offers.add(new MerchantOffer(new ItemStack(payment, row.cost()), ItemStack.EMPTY,
+                    new ItemStack(result, row.result().count()), uses, row.maxUses(), row.xp(), 0.0F));
         }
         data.putInt(VERSION_TAG, VERSION);
         data.putLong(DAY_TAG, day);
         data.putInt(DAILY_OFFER_COUNT_TAG, offers.size());
+        offers.addAll(supplemental);
     }
 
-    private static int authoredPrefixCount(final UUID doctorId, final long day, final MerchantOffers offers) {
-        List<EconomyPolicy.PlagueDoctorRow> selected = selectRows(doctorId, day,
-                PlagueDoctorCatalogue::isAvailableItem).stream()
-                .filter(row -> RenewableAcquisitionPolicy.allows(new ItemStack(item(new ResourceLocation(row.result().id())),row.result().count())))
-                .toList();
-        int count = 0;
-        while (count < selected.size() && count < offers.size()
-                && signature(selected.get(count)).equals(signature(offers.get(count)))) count++;
-        return count;
+    private static List<EconomyPolicy.PlagueDoctorRow> eligibleRows(AbstractVillager doctor, long day) {
+        return selectRows(doctor.getUUID(), day, PlagueDoctorCatalogue::isAvailableItem, row -> {
+            Item result = item(new ResourceLocation(row.result().id()));
+            ItemStack output = new ItemStack(result, row.result().count());
+            return !output.isEmpty() && RenewableAcquisitionPolicy.allowsMerchant(doctor, output);
+        });
+    }
+
+    private static boolean matchesPrefix(List<EconomyPolicy.PlagueDoctorRow> selected, MerchantOffers offers) {
+        if (selected.isEmpty() || offers.size() < selected.size()) return false;
+        for (int index = 0; index < selected.size(); index++) {
+            if (!signature(selected.get(index)).equals(signature(offers.get(index)))) return false;
+        }
+        return true;
     }
 
     static List<EconomyPolicy.PlagueDoctorRow> selectRows(final UUID doctorId, final long day,
                                                            final Predicate<ResourceLocation> available) {
+        return selectRows(doctorId, day, available, row -> true);
+    }
+
+    static List<EconomyPolicy.PlagueDoctorRow> selectRows(final UUID doctorId, final long day,
+            final Predicate<ResourceLocation> available, final Predicate<EconomyPolicy.PlagueDoctorRow> eligible) {
         List<EconomyPolicy.PlagueDoctorRow> candidates = new ArrayList<>();
         for (EconomyPolicy.PlagueDoctorRow row : EconomyPolicy.plagueDoctorRows()) {
             ResourceLocation result = new ResourceLocation(row.result().id());
@@ -153,7 +174,7 @@ public final class PlagueDoctorCatalogue {
             candidates.set(index, candidates.get(swap));
             candidates.set(swap, held);
         }
-        return List.copyOf(candidates.subList(0, Math.min(DAILY_OFFERS, candidates.size())));
+        return candidates.stream().filter(eligible).limit(DAILY_OFFERS).toList();
     }
 
     private static Item item(final ResourceLocation id) {

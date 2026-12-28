@@ -1,6 +1,7 @@
 package com.goodcontent.spiritshardtrading.ops;
 
 import com.goodcontent.spiritshardtrading.spirit.CurrencyIdentity;
+import com.google.gson.JsonPrimitive;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
@@ -50,9 +51,9 @@ public final class ObservationalSpiritExport {
         if (regional.isEmpty()) out.append("\"unknown\""); else {
             out.append('{'); int regions = 0;
             for (var entry : regional.entrySet()) {
-                if (regions++ >= 64) break;
+                if (regions++ >= ObservationalEconomyData.MAX_REGIONS) break;
                 if (regions > 1) out.append(',');
-                out.append('"').append(json(entry.getKey())).append("\":").append(valuesJson(entry.getValue()));
+                out.append(new JsonPrimitive(entry.getKey())).append(':').append(valuesJson(entry.getValue()));
             }
             out.append('}');
         }
@@ -62,7 +63,7 @@ public final class ObservationalSpiritExport {
             if (i > 0) out.append(',');
             Exchange e = exchanges.get(i);
             out.append("{\"identity\":\"").append(e.identity().id()).append("\",\"paid\":")
-                    .append(e.paid()).append(",\"merchant\":\"").append(json(e.merchant())).append("\"}");
+                    .append(e.paid()).append(",\"merchant\":").append(new JsonPrimitive(e.merchant())).append('}');
         }
         return out.append("]}").toString();
     }
@@ -72,8 +73,10 @@ public final class ObservationalSpiritExport {
         return released != null && exchanges != null && released.size() <= CurrencyIdentity.values().length
                 && exchanges.size() <= MAX_ROWS;
     }
-    private static String csv(String value) { return value.contains(",") || value.contains("\"") ? "\"" + value.replace("\"", "\"\"") + "\"" : value; }
-    private static String json(String value) { return value.replace("\\", "\\\\").replace("\"", "\\\""); }
+    private static String csv(String value) {
+        return value.indexOf(',') >= 0 || value.indexOf('"') >= 0 || value.indexOf('\n') >= 0 || value.indexOf('\r') >= 0
+                ? "\"" + value.replace("\"", "\"\"") + "\"" : value;
+    }
     private static String valuesJson(Map<CurrencyIdentity, Integer> input) {
         EnumMap<CurrencyIdentity, Integer> values = new EnumMap<>(CurrencyIdentity.class);
         input.forEach((identity, count) -> { if (identity != null && count != null && count > 0) values.put(identity, count); });

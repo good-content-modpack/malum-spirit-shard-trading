@@ -17,7 +17,7 @@ public final class WanderingPool {
     public static final int GOODS_PER_VISIT = 12;
     public static final int CORE_OFFERS_PER_VISIT = 13;
     private static final Document DOCUMENT = load();
-    private static final Map<SpiritKind, List<Row>> ROWS = groupRows();
+    private static final Map<SpiritKind, List<Row>> ROWS = projectRows(DOCUMENT.rows());
 
     private WanderingPool() {}
 
@@ -45,28 +45,26 @@ public final class WanderingPool {
         }
         var stocks = new HashSet<String>();
         for (CommodityStock stock : document.commodityStocks()) {
-            if (stock.item() == null || stock.units() <= 0 || stock.scope() == null
+            if (stock == null || !canonicalId(stock.item()) || stock.units() <= 0 || stock.scope() == null
                     || !stocks.add(stock.item())) throw new IllegalArgumentException("Invalid commodity ceiling");
-            new ResourceLocation(stock.item());
         }
         var ids = new HashSet<String>();
         var outputs = new HashSet<String>();
         for (Row row : document.rows()) {
             if (row == null || row.id() == null || row.id().isBlank() || !ids.add(row.id())
                     || row.bucket() == null || row.cost() < 1 || row.cost() > 64 || row.maxUses() < 1
-                    || row.xp() != 0 || row.result() == null || row.result().id() == null
+                    || row.xp() != 0 || row.result() == null || !canonicalId(row.result().id())
                     || row.result().count() < 1 || row.result().count() > 64
                     || "minecraft:air".equals(row.result().id()) || !outputs.add(row.result().id())) {
                 throw new IllegalArgumentException("Invalid or duplicate wandering offer: " + row);
             }
             row.kind(); // Strict identity validation; no default-theme fallback.
-            new ResourceLocation(row.result().id());
             if (row.renewable() == stocks.contains(row.result().id())) {
                 throw new IllegalArgumentException("Renewable/finite stock mismatch: " + row.id());
             }
             if (row.bucket() == Bucket.CAMPFIRE && (!row.result().id().equals(
                     "spirit_shard_trading:" + row.spirit() + "_campfire")
-                    || row.cost() != 1 || row.result().count() != 1 || row.maxUses() != 16)) {
+                    || row.cost() != 1 || row.result().count() != 1 || row.maxUses() != 16 || !row.renewable())) {
                 throw new IllegalArgumentException("Invalid matching campfire: " + row.id());
             }
         }
@@ -87,14 +85,33 @@ public final class WanderingPool {
                     throw new IllegalArgumentException("Invalid " + bucket + " capacity for " + source);
             }
         }
+        var projected = new HashSet<String>();
+        for (var rows : projectRows(document.rows()).values()) {
+            for (Row row : rows) {
+                String item = row.result().id();
+                if (!projected.add(item) || row.renewable() == stocks.contains(item)) {
+                    throw new IllegalArgumentException("Duplicate output or stock mismatch after theme projection: " + item);
+                }
+            }
+        }
+        for (CommodityStock stock : document.commodityStocks()) {
+            if (stock.scope() == StockScope.SPIRIT_SALES && !projected.contains(stock.item())) {
+                throw new IllegalArgumentException("Unused spirit-sale ceiling after theme projection: " + stock.item());
+            }
+        }
     }
 
-    private static Map<SpiritKind, List<Row>> groupRows() {
+    private static boolean canonicalId(String value) {
+        ResourceLocation id = value == null ? null : ResourceLocation.tryParse(value);
+        return id != null && !id.getNamespace().isEmpty() && !id.getPath().isEmpty() && value.equals(id.toString());
+    }
+
+    private static Map<SpiritKind, List<Row>> projectRows(List<Row> authored) {
         var result = new EnumMap<SpiritKind, List<Row>>(SpiritKind.class);
         for (SpiritKind kind : SpiritKind.values()) {
             var rows = new java.util.ArrayList<Row>();
             boolean campfireAdded = false;
-            for (Row row : DOCUMENT.rows()) {
+            for (Row row : authored) {
                 if (row.kind() != kind) continue;
                 if (row.bucket() == Bucket.CAMPFIRE) {
                     if (campfireAdded) continue; // one actual themed campfire, no duplicate output

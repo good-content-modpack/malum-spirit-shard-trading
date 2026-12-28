@@ -13,6 +13,30 @@ final class ObservationalSpiritExportTest {
         assertEquals("", ObservationalSpiritExport.json(true, 1, released, List.of()));
     }
 
+    @Test void commandSucceedsForEmptyAndTradeOnlySnapshotsButNotDisabled() {
+        var delivered = new java.util.ArrayList<String>();
+        var failures = new java.util.ArrayList<String>();
+        assertEquals(0, ObservationalExportCommand.emit(false, () -> fail("loaded disabled export"), delivered::add, failures::add));
+        assertEquals(1, failures.size());
+        assertTrue(delivered.isEmpty());
+        var trade = new ObservationalSpiritExport.Exchange(CurrencyIdentity.POWER, 1, "merchant");
+        for (var exchanges : List.of(List.<ObservationalSpiritExport.Exchange>of(), List.of(trade))) {
+            assertEquals(1, ObservationalExportCommand.emit(true,
+                    () -> ObservationalSpiritExport.json(true, 2, Map.of(), exchanges), delivered::add, failures::add));
+            var result = com.google.gson.JsonParser.parseString(delivered.get(delivered.size() - 1)).getAsJsonObject();
+            assertEquals(0, result.getAsJsonObject("released").size());
+            assertEquals(exchanges.size(), result.getAsJsonArray("exchanges").size());
+        }
+        assertEquals(1, failures.size());
+    }
+
+    @Test void csvQuotesCrAndLfInMerchantCellsEvenWithoutCommaOrQuote() {
+        var merchantOne = new ObservationalSpiritExport.Exchange(CurrencyIdentity.POWER, 1, "Camp\rTrader");
+        var merchantTwo = new ObservationalSpiritExport.Exchange(CurrencyIdentity.POWER, 2, "Night\nTrader");
+        assertEquals("kind,identity,value,merchant\nexchange,power,1,\"Camp\rTrader\"\nexchange,power,2,\"Night\nTrader\"\n",
+                ObservationalSpiritExport.csv(true, 2, Map.of(), List.of(merchantOne, merchantTwo)));
+    }
+
     @Test void exportReportsCompletedPhysicalReleases() {
         String json = ObservationalSpiritExport.json(true, 2,
                 Map.of(CurrencyIdentity.IMPACT, 4, CurrencyIdentity.TEMPO, 3), List.of());
@@ -26,6 +50,17 @@ final class ObservationalSpiritExportTest {
         assertTrue(csv.contains("exchange,power,2,minecraft:villager"));
         assertFalse(csv.contains("motive"));
         assertFalse(csv.contains("private"));
+    }
+
+    @Test void merchantAndRegionControlCharactersRoundTripThroughJsonEscapes() {
+        String key = "literal\n\r\t\b\f\"\\" + (char) 0 + (char) 31;
+        String export = ObservationalSpiritExport.json(true, 2, Map.of(),
+                List.of(new ObservationalSpiritExport.Exchange(CurrencyIdentity.POWER, 1, key)), 0L,
+                Map.of(key, Map.of(CurrencyIdentity.POWER, 2)), Map.of());
+        assertTrue(export.chars().noneMatch(c -> c < 32));
+        var parsed = com.google.gson.JsonParser.parseString(export).getAsJsonObject();
+        assertTrue(parsed.getAsJsonObject("regionalMix").has(key));
+        assertEquals(key, parsed.getAsJsonArray("exchanges").get(0).getAsJsonObject().get("merchant").getAsString());
     }
 
     @Test void nonemptyRegionalAndPurchaseDataIsValidJson() {

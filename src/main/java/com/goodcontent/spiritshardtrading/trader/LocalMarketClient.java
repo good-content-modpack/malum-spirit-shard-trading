@@ -5,7 +5,6 @@ import com.goodcontent.spiritshardtrading.mixin.client.MerchantScreenAccessor;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.inventory.MerchantScreen;
 import net.minecraft.network.chat.Component;
-import net.minecraft.network.protocol.game.ServerboundSelectTradePacket;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.client.event.ScreenEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
@@ -39,6 +38,8 @@ public final class LocalMarketClient {
     }
 
     static void selectOpenedOffer(LocalMarketNetwork.SelectedOffer selected) {
+        if (!LocalMarket.validOfferIndex(selected.offerIndex())) return;
+        if (Minecraft.getInstance().screen instanceof LocalMarketScreen screen) screen.reopenOrigin(selected.containerId());
         pendingSelection = selected;
         pendingTicks = 0;
     }
@@ -56,12 +57,13 @@ public final class LocalMarketClient {
                 || screen.getMenu().getOffers().size() <= pendingSelection.offerIndex()) return;
         int index = pendingSelection.offerIndex();
         ((MerchantScreenAccessor) screen).goodcontent$setShopItem(index);
-        ((MerchantScreenAccessor) screen).goodcontent$setScrollOff(Math.max(0, index - 3));
+        ((MerchantScreenAccessor) screen).goodcontent$setScrollOff(offerWindowStart(screen.getMenu().getOffers().size(), index));
         screen.getMenu().setSelectionHint(index);
-        screen.getMenu().tryMoveItems(index);
-        if (minecraft.getConnection() != null) {
-            minecraft.getConnection().send(new ServerboundSelectTradePacket(index));
-        }
         pendingSelection = null;
+    }
+
+    static int offerWindowStart(int offerCount, int selectedIndex) {
+        final int rows = 7; // vanilla MerchantScreen trade buttons
+        return Math.max(0, Math.min(selectedIndex - rows / 2, offerCount - rows));
     }
 }

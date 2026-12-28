@@ -15,6 +15,7 @@ import net.minecraft.world.entity.npc.VillagerProfession;
 import net.minecraft.world.entity.npc.VillagerTrades;
 import net.minecraft.world.entity.npc.Villager;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.item.EnchantedBookItem;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -44,6 +45,11 @@ public final class VillagerCatalogue {
             if (profession(kind) == profession) return kind;
         }
         return null;
+    }
+
+    public static boolean hasExplicitEmptyOffers(net.minecraft.nbt.CompoundTag saved) {
+        return saved.get("Offers") instanceof net.minecraft.nbt.CompoundTag offers
+                && offers.get("Recipes") instanceof net.minecraft.nbt.ListTag recipes && recipes.isEmpty();
     }
 
     public static boolean suppliesStock(final VillagerProfession profession) {
@@ -82,7 +88,6 @@ public final class VillagerCatalogue {
         for (EconomyPolicy.VillagerRow row : EconomyPolicy.villagerRows(kind)) {
             addRow(trades, kind, row);
         }
-        trades.computeIfAbsent(2, ignored -> new ArrayList<>()).add(new FontListing(kind));
         return true;
     }
 
@@ -111,8 +116,10 @@ public final class VillagerCatalogue {
     private record SpiritListing(SpiritKind kind, EconomyPolicy.VillagerRow row) implements VillagerTrades.ItemListing {
         private boolean available() {
             Item result = item(row.result().id());
+            ItemStack stack = new ItemStack(result, row.result().count());
             return CurrencyItems.item(kind.currencyIdentity()).get() != Items.AIR && result != Items.AIR
-                    && RenewableAcquisitionPolicy.allows(new ItemStack(result, row.result().count()));
+                    && usableBook(stack) && row.result().count() <= stack.getMaxStackSize()
+                    && RenewableAcquisitionPolicy.allows(stack);
         }
 
         @Override public MerchantOffer getOffer(final Entity entity, final RandomSource random) {
@@ -122,15 +129,8 @@ public final class VillagerCatalogue {
         }
     }
 
-    private record FontListing(SpiritKind kind) implements VillagerTrades.ItemListing {
-        @Override public MerchantOffer getOffer(final Entity entity, final RandomSource random) {
-            if (!(entity instanceof Villager villager) || !(villager.level() instanceof ServerLevel level)) return null;
-            Item spirit = CurrencyItems.item(kind.currencyIdentity()).get();
-            var allowed = FontTradeAffinity.destinations(kind);
-            DimensionalFontMapTrades.setSellerDefinitionIds(villager.getPersistentData(), allowed);
-            return DimensionalFontMapTrades.authoredSellerOffer(level, villager.blockPosition(),
-                    5, spirit, DimensionalFontMapTrades.soldDefinitionIds(villager.getPersistentData()), allowed);
-        }
+    public static boolean usableBook(ItemStack stack) {
+        return !stack.is(Items.ENCHANTED_BOOK) || !EnchantedBookItem.getEnchantments(stack).isEmpty();
     }
 
     private static Item item(final String id) {

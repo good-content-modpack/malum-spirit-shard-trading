@@ -1,7 +1,5 @@
 package com.goodcontent.spiritshardtrading.diagnostics;
 
-import net.minecraftforge.api.distmarker.Dist;
-import net.minecraftforge.client.event.ClientPlayerNetworkEvent;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.event.server.ServerStoppedEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
@@ -34,11 +32,5 @@ public final class PlaytestDiagnostics {
             LOG.status("common", version("spirit_shard_trading"), source(), () -> PlaytestLog.fields("enabled", true, "recurring_visits_enabled", com.goodcontent.spiritshardtrading.config.EconomyConfig.wanderingTraderRecurringVisits(), "timed_expeditions_version", version("timed_expeditions"), "better_celestial_events_version", version("better_celestial_events")));
         }
     }
-    @Mod.EventBusSubscriber(modid = "spirit_shard_trading", value = Dist.CLIENT)
-    public static final class Client {
-        @SubscribeEvent public static void tick(TickEvent.ClientTickEvent event) {
-            if (event.phase == TickEvent.Phase.END && LOG.enabled("summary")) LOG.summary("client");
-        }
-        @SubscribeEvent public static void logout(ClientPlayerNetworkEvent.LoggingOut event) { LOG.reset("client"); }
-    }
+    // All visit observations are server-owned, including in an integrated server.
 }

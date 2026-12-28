@@ -19,7 +19,14 @@ public enum SpiritKind {
 
     public static SpiritKind fromId(String id) {
         if (id == null) return null;
-        String path = id.contains(":") ? id.substring(id.indexOf(':') + 1) : id;
+        String path = id;
+        int colon = id.indexOf(':');
+        if (colon >= 0) {
+            ResourceLocation qualified = colon == 0 ? null : ResourceLocation.tryParse(id);
+            if (qualified == null || !("malum".equals(qualified.getNamespace())
+                    || com.goodcontent.spiritshardtrading.BetterSpiritCommerce.MOD_ID.equals(qualified.getNamespace()))) return null;
+            path = qualified.getPath();
+        }
         if (path.endsWith("_spirit")) path = path.substring(0, path.length() - 7);
         CurrencyIdentity nativeIdentity = CurrencyIdentity.fromNativeName(path);
         if (nativeIdentity != null) return valueOf(nativeIdentity.name());

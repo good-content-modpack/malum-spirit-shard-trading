@@ -2,6 +2,9 @@ package com.goodcontent.spiritshardtrading.trader;
 
 import com.goodcontent.spiritshardtrading.api.event.AuthoredSpiritTradeEvent;
 import com.goodcontent.spiritshardtrading.ops.ObservationalEconomyData;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.function.Function;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.npc.AbstractVillager;
@@ -21,18 +24,22 @@ public final class AuthoredTradeSignals {
 
     @SubscribeEvent
     public static void traded(final TradeWithVillagerEvent event) {
-        if (!(event.getEntity() instanceof ServerPlayer player)) return;
-        SpiritPayment payment = paidSpirit(event.getMerchantOffer());
-        if (payment == null || !isAuthored(event.getAbstractVillager())) return;
-        CurrencyIdentity identity = mappedCurrency(payment.spirit());
+        if (!(event.getEntity() instanceof ServerPlayer player) || !isAuthored(event.getAbstractVillager())) return;
+        var payments = paidSpirits(event.getMerchantOffer(), stack -> ForgeRegistries.ITEMS.getKey(stack.getItem()));
+        if (payments.isEmpty()) return;
         ResourceLocation merchant = ForgeRegistries.ENTITY_TYPES.getKey(event.getAbstractVillager().getType());
-        if (identity != null && merchant != null) {
-            ObservationalEconomyData observations = ObservationalEconomyData.get(player.server.overworld());
-            observations.recordPurchase(identity, payment.count());
-            observations.recordExchange(identity, payment.count(), merchant.toString());
+        if (merchant != null) {
+            for (SpiritPayment payment : payments) {
+                CurrencyIdentity identity = mappedCurrency(payment.spirit());
+                if (identity == null) continue;
+                ObservationalEconomyData observations = ObservationalEconomyData.get(player.server.overworld());
+                observations.recordPurchase(identity, payment.count());
+                observations.recordExchange(identity, payment.count(), merchant.toString());
+            }
         }
-        MinecraftForge.EVENT_BUS.post(new AuthoredSpiritTradeEvent(
-                player, payment.spirit(), payment.count(), merchant));
+        // Keep the first matching payment as the single per-trade learning event.
+        SpiritPayment primary = payments.get(0);
+        MinecraftForge.EVENT_BUS.post(new AuthoredSpiritTradeEvent(player, primary.spirit(), primary.count(), merchant));
     }
 
     static boolean isAuthored(final AbstractVillager trader) {
@@ -40,22 +47,20 @@ public final class AuthoredTradeSignals {
                 || PlagueDoctorCatalogue.isPlagueDoctor(trader);
     }
 
-    static SpiritPayment paidSpirit(final MerchantOffer offer) {
-        ResourceLocation first = spiritId(offer.getCostA());
-        if (first != null) return new SpiritPayment(first, offer.getCostA().getCount());
-        ResourceLocation second = spiritId(offer.getCostB());
-        return second == null ? null : new SpiritPayment(second, offer.getCostB().getCount());
+    static List<SpiritPayment> paidSpirits(MerchantOffer offer, Function<ItemStack, ResourceLocation> itemId) {
+        var payments = new ArrayList<SpiritPayment>(2);
+        for (ItemStack stack : List.of(offer.getCostA(), offer.getCostB())) {
+            if (stack.isEmpty()) continue;
+            ResourceLocation id = itemId.apply(stack);
+            if (id != null && id.getPath().endsWith("_spirit")) payments.add(new SpiritPayment(id, stack.getCount()));
+        }
+        return payments;
     }
 
-    /** Maps only the eight authored currencies; the returned item id remains available to events. */
+    /** Map both live commerce IDs and recognized Malum native reagent aliases. */
     static CurrencyIdentity mappedCurrency(final ResourceLocation id) {
         CurrencyIdentity current = CurrencyIdentity.fromItemId(id);
         return current != null ? current : CurrencyIdentity.fromLegacyNativeSpirit(id);
-    }
-
-    private static ResourceLocation spiritId(final ItemStack stack) {
-        ResourceLocation id = ForgeRegistries.ITEMS.getKey(stack.getItem());
-        return id != null && id.getPath().endsWith("_spirit") ? id : null;
     }
 
     record SpiritPayment(ResourceLocation spirit, int count) {}
