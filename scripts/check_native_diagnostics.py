@@ -12,22 +12,22 @@ import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
 CACHE = Path.home() / '.gradle/caches'
-FORGE_VERSION = '1.20.1-47.4.13'
+FORGE_VERSION = '1.20.1-47.4.29'
 # Minecraft 1.20.1 library manifest; Gradle drops the leading zero in its cache directory.
 NETTY_SHA1 = '22d148e85c3f5ebdacc0ce1f5aabb1d420f73f3'
 NETTY = CACHE / 'modules-2/files-2.1/io.netty/netty-common/4.1.82.Final' / NETTY_SHA1 / 'netty-common-4.1.82.Final.jar'
 MAPPED = CACHE / 'forge_gradle/minecraft_user_repo/net/minecraftforge/forge' / (FORGE_VERSION + '_mapped_official_1.20.1') / ('forge-' + FORGE_VERSION + '_mapped_official_1.20.1.jar')
 LANGUAGES = {
-    'javafmllanguage': 'cf01e2179f72bd2829c65f5226d7dd0cfb6c686',
-    'lowcodelanguage': 'e3f96129ea14eba84316f2d69816253e228e6e4c',
-    'mclanguage': '85796906112d9b621a7b2996f8bfda49da991ef0',
-    'fmlcore': 'f77e3021d1eb31d61f8d1b92d18ed4fb3c2806e5',
+    'javafmllanguage': 'fec026d9bcb93a85ef7a7cf841ba9221fabb8380',
+    'lowcodelanguage': '7b1a33a5c123c5b422d31a7e16abf4c2b86e82cc',
+    'mclanguage': '15e23258cfa355df6c6dabc96ad733e0b91ce238',
+    'fmlcore': '56543aa86bffd18ada2cd3b03f96f707f549970c',
 }
 TARGETS = {
     'slimeknights.tconstruct.tables.block.entity.table.PartBuilderBlockEntity': ('tconstruct', 'tconstruct.PartBuilderBlockEntityMixin', '6c66e0e7bc4fcb403ccb3ca9128bb0bde8729bb019742cf77d9f08cbcb51e5ae'),
     'slimeknights.tconstruct.tables.block.entity.inventory.PartBuilderContainerWrapper': ('tconstruct', 'tconstruct.PartBuilderContainerWrapperMixin', '3b8654ae478f3971e767c19196e1c9cf0382794169f443c63f8d1c8cfd5ff950'),
     'slimeknights.tconstruct.tables.menu.PartBuilderContainerMenu$PatternSlot': ('tconstruct', 'tconstruct.PartBuilderPatternSlotPlacementMixin', '2bbf782982149d2f73927a68b7c1493abb35f3896064d215f2cffa2e22cea12d'),
-    'com.ferreusveritas.dynamictrees.compat.season.NormalSeasonManager': ('dynamictrees', 'dynamictrees.NormalSeasonManagerMixin', '17bc355695c7bccd809d848d68a19d9c9b07e0455c3fbe5cb0eb5d31502f1e32'),
+    'com.ferreusveritas.dynamictrees.compat.season.NormalSeasonManager': ('dynamictrees', 'dynamictrees.NormalSeasonManagerMixin', '5c83cb81f3f9e5f72e332eb4a89a42ff9ac3e83ace732dcd8dcdc42db2e424f3'),
 }
 STARTUP_LOGGER = 'spirit_shard_trading.native_startup/'
 STARTUP_MARKER = re.compile(r'SPIRIT_NATIVE_STARTUP_BOUNDARY nonce=([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}) phase=(START_1|END_1|START_2)')
@@ -137,8 +137,8 @@ def validate_inputs():
         check_entry_hash(jar, 'net/minecraft/Util.class', 'd5edddee1f571c90a6d98321c25c3342f71c170708004557a5696b6deecbc832')
         check_entry_hash(jar, 'net/minecraftforge/common/ForgeConfigSpec.class', '633184c06812ebeb2fc6ee3f101da946657b5d46c7c8cfb22d63130cd491db3d')
         check_entry_hash(jar, 'net/minecraft/server/packs/VanillaPackResourcesBuilder.class', 'cf63fa701dbde417c8ccd241325e0eaa0c03bbfa4c56c509a36f729e6ace9485')
-    loader = module_file('fmlloader', 'b27b57b2f641bfe6ecdaf206ee54880d26bb9c10')
-    check_hash(loader.read_bytes(), 'b27b57b2f641bfe6ecdaf206ee54880d26bb9c10', 'sha1')
+    loader = module_file('fmlloader', 'f5e1a5315fd58dac53a85327f29eb1dafbe326cd')
+    check_hash(loader.read_bytes(), 'f5e1a5315fd58dac53a85327f29eb1dafbe326cd', 'sha1')
     with zipfile.ZipFile(loader) as jar:
         if b'is missing mods.toml file' not in jar.read('net/minecraftforge/fml/loading/moddiscovery/ModFileParser.class'):
             raise ValueError('Native metadata diagnostic changed')

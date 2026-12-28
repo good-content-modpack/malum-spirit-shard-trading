@@ -453,7 +453,7 @@ public final class WanderingTraderGameTests {
         });
     }
 
-    @GameTest(templateNamespace = BetterSpiritCommerce.MOD_ID, template = "empty")
+    @GameTest(templateNamespace = BetterSpiritCommerce.MOD_ID, template = "empty", batch = "excluded_spirits")
     public static void excludedMobsDoNotReleaseSpirits(final GameTestHelper helper) {
         ServerPlayer player = FakePlayerFactory.get(helper.getLevel(),
                 new GameProfile(UUID.randomUUID(), "excluded-spirit-test"));
@@ -467,10 +467,13 @@ public final class WanderingTraderGameTests {
                 .getCapability(soullessMob).soulData;
         soullessSoul.exposedSoulDuration = 100.0F;
         soullessSoul.soulless = true;
+        var bounds = spawnerMob.getBoundingBox().minmax(soullessMob.getBoundingBox()).inflate(5.0D);
+        helper.assertTrue(helper.getLevel().getEntitiesOfClass(SpiritItemEntity.class, bounds).isEmpty(),
+                "Spirit entities already present before excluded kills");
         spawnerMob.hurt(helper.getLevel().damageSources().playerAttack(player), 1000.0F);
         soullessMob.hurt(helper.getLevel().damageSources().playerAttack(player), 1000.0F);
-        helper.assertTrue(helper.getLevel().getEntitiesOfClass(SpiritItemEntity.class,
-                spawnerMob.getBoundingBox().inflate(5.0D)).isEmpty(),
+        helper.assertTrue(spawnerMob.isDeadOrDying() && soullessMob.isDeadOrDying(), "Both excluded mobs must die");
+        helper.assertTrue(helper.getLevel().getEntitiesOfClass(SpiritItemEntity.class, bounds).isEmpty(),
                 "Spawner-origin and soulless mobs must not release spirits");
         helper.succeed();
     }

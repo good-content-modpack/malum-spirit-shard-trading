@@ -2060,7 +2060,7 @@
       "cost": 8,
       "result": {
         "id": "minecraft:decorated_pot",
-        "count": 4
+        "count": 1
       },
       "maxUses": 4,
       "xp": 20
@@ -2511,7 +2511,7 @@
       "cost": 8,
       "result": {
         "id": "minecraft:decorated_pot",
-        "count": 4
+        "count": 1
       },
       "maxUses": 4,
       "xp": 20
