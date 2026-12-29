@@ -457,6 +457,9 @@ public final class WanderingTraderGameTests {
     public static void excludedMobsDoNotReleaseSpirits(final GameTestHelper helper) {
         ServerPlayer player = FakePlayerFactory.get(helper.getLevel(),
                 new GameProfile(UUID.randomUUID(), "excluded-spirit-test"));
+        // Malum's independent first-undead-kill codex lottery uses a SpiritItemEntity
+        // for the book. Use a player who already owns it; no spirit entity is exempt below.
+        com.sammy.malum.common.capability.MalumPlayerDataCapability.getCapability(player).obtainedEncyclopedia = true;
         var spawnerMob = helper.spawn(EntityType.ZOMBIE, new BlockPos(2, 2, 2));
         var soullessMob = helper.spawn(EntityType.ZOMBIE, new BlockPos(4, 2, 2));
         var spawnerSoul = com.sammy.malum.common.capability.MalumLivingEntityDataCapability
