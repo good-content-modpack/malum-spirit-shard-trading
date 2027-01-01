@@ -22,7 +22,6 @@ public final class WanderingOfferSelector {
             case "create:mechanical_pump" -> List.of("create:fluid_pipe");
             case "create:copper_backtank" -> List.of("create:copper_diving_helmet");
             case "sophisticatedstorage:stack_upgrade_tier_1" -> List.of("sophisticatedstorage:barrel");
-            case "exposure:camera" -> List.of("exposure:black_and_white_film");
             case "create:display_link" -> List.of("create:display_board");
             case "farmersdelight:rich_soil" -> List.of("minecraft:bone_meal");
             default -> List.of();

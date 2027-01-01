@@ -40,7 +40,7 @@ public final class WanderingPool {
 
     static void validate(final Document document) {
         if (document == null || !SCHEMA.equals(document.schema()) || document.rows() == null
-                || document.rows().size() != 288 + 5 * SpiritKind.values().length || document.commodityStocks() == null) {
+                || document.rows().size() != 288 + 23 || document.commodityStocks() == null) {
             throw new IllegalArgumentException("Unsupported or incomplete wandering pool");
         }
         var stocks = new HashSet<String>();
@@ -70,9 +70,10 @@ public final class WanderingPool {
         }
         for (SpiritKind kind : SpiritKind.values()) {
             var utility = document.rows().stream().filter(row -> row.spirit().equals(kind.id())).toList();
-            if (utility.size() != 5 || utility.stream().anyMatch(row -> row.renewable()
+            int expected = kind == SpiritKind.CONTROL ? 3 : 5;
+            if (utility.size() != expected || utility.stream().anyMatch(row -> row.renewable()
                     || row.bucket() == Bucket.CAMPFIRE || row.bucket() == Bucket.STAPLE))
-                throw new IllegalArgumentException("Expected five finite rotating utilities for " + kind);
+                throw new IllegalArgumentException("Expected " + expected + " finite rotating utilities for " + kind);
         }
         // The eight base templates retain their bucket sizes alongside the utility rows.
         for (String source : List.of("sacred", "wicked", "arcane", "aerial", "aqueous", "earthen", "infernal", "tempo")) {

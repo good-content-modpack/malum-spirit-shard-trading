@@ -11,7 +11,7 @@ import org.junit.jupiter.api.Test;
 
 final class WanderingPoolTest {
     @Test void sourceGoodsProjectOntoFiveThemesAndOneMatchingFireEach() {
-        assertEquals(313, WanderingPool.rowCount());
+        assertEquals(311, WanderingPool.rowCount());
         assertEquals(288, document().rows().stream().filter(row -> !row.id().startsWith("utility-")).count());
         var all = new ArrayList<Row>();
         for (SpiritKind kind : SpiritKind.values()) {
@@ -21,8 +21,9 @@ final class WanderingPoolTest {
                 case POWER, MOTION, ENDURANCE -> 2;
                 case RENEWAL, CONTROL -> 1;
             };
-            assertEquals(36 * sources - (sources - 1) + 5, rows.size());
-            assertEquals(5, rows.stream().filter(row -> row.id().startsWith("utility-") && !row.renewable()).count());
+            int utilities = kind == SpiritKind.CONTROL ? 3 : 5;
+            assertEquals(36 * sources - (sources - 1) + utilities, rows.size());
+            assertEquals(utilities, rows.stream().filter(row -> row.id().startsWith("utility-") && !row.renewable()).count());
             assertEquals(4 * sources, rows.stream().filter(row -> row.bucket() == Bucket.STAPLE).count());
             assertTrue(rows.stream().allMatch(row -> row.spirit().equals(kind.id())));
             var fire = rows.stream().filter(row -> row.bucket() == Bucket.CAMPFIRE).findFirst().orElseThrow();
@@ -32,8 +33,10 @@ final class WanderingPoolTest {
             assertEquals(16, fire.maxUses());
             assertTrue(rows.stream().allMatch(row -> row.cost() >= 1 && row.cost() <= 64));
         }
-        assertEquals(310, all.stream().map(row -> row.result().id()).distinct().count());
-        assertEquals(222, all.stream().filter(row -> !row.result().id().startsWith("minecraft:")).count());
+        assertTrue(all.stream().noneMatch(row -> row.result().id().startsWith("exposure:")));
+        assertTrue(WanderingPool.commodityStocks().stream().noneMatch(s -> s.item().startsWith("exposure:")));
+        assertEquals(308, all.stream().map(row -> row.result().id()).distinct().count());
+        assertEquals(220, all.stream().filter(row -> !row.result().id().startsWith("minecraft:")).count());
         assertTrue(all.stream().anyMatch(row -> row.cost() == 64));
         assertTrue(all.stream().noneMatch(row -> row.result().id().startsWith("service:")));
         Set<String> excluded = Set.of("minecraft:elytra", "rehooked:wood_hook", "minecraft:potion",

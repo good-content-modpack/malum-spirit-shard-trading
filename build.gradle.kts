@@ -63,9 +63,17 @@ tasks.named<ProcessResources>(nativeFixture.processResourcesTaskName) {
     }
 }
 
+// The camp fixture needs package access to trader internals. Put only that class
+// in the trading module for visual runs; two modules exporting trader fail JPMS.
+val visualBridge by sourceSets.creating {
+    java.srcDir("src/visualHarness/java")
+    java.include("**/trader/VisualCampFixture.java")
+    compileClasspath += sourceSets.main.get().output + sourceSets.main.get().compileClasspath
+}
 val visualHarness by sourceSets.creating {
-    compileClasspath += sourceSets.main.get().output
-    runtimeClasspath += sourceSets.main.get().output
+    java.exclude("**/trader/VisualCampFixture.java")
+    compileClasspath += sourceSets.main.get().output + visualBridge.output
+    runtimeClasspath += sourceSets.main.get().output + visualBridge.output
 }
 configurations[visualHarness.implementationConfigurationName].extendsFrom(configurations.implementation.get())
 configurations[visualHarness.runtimeOnlyConfigurationName].extendsFrom(configurations.runtimeOnly.get())
@@ -103,12 +111,16 @@ minecraft {
         create("visualServer") {
             parent(baseServer)
             workingDirectory(project.file("run-visual-server"))
+            property("forge.enabledGameTestNamespaces", property("mod_id") as String)
             property("spirit_shard_trading.visual.disposableWorld", providers.gradleProperty("visualCampDisposableWorld").getOrElse(""))
+            mods { named(property("mod_id") as String) { source(visualBridge) } }
             mods { create("spirit_shard_trading_visual_harness") { source(visualHarness) } }
         }
         create("visualClient") {
             parent(baseClient)
             workingDirectory(project.file("run-visual-client"))
+            property("forge.enabledGameTestNamespaces", property("mod_id") as String)
+            mods { named(property("mod_id") as String) { source(visualBridge) } }
             args("--quickPlayMultiplayer", "127.0.0.1:25565", "--width", "1600", "--height", "900")
             mods { create("spirit_shard_trading_visual_harness") { source(visualHarness) } }
         }

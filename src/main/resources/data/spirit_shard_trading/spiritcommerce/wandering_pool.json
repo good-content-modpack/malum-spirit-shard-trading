@@ -3765,8 +3765,6 @@
     {"id":"utility-renewal-03","spirit":"renewal","bucket":"EQUIPMENT","cost":12,"result":{"id":"farmersdelight:rich_soil","count":4},"maxUses":3,"xp":0,"renewable":false},
     {"id":"utility-renewal-04","spirit":"renewal","bucket":"SUPPLY","cost":3,"result":{"id":"minecraft:composter","count":1},"maxUses":3,"xp":0,"renewable":false},
     {"id":"utility-renewal-05","spirit":"renewal","bucket":"SUPPLY","cost":3,"result":{"id":"minecraft:flower_pot","count":6},"maxUses":3,"xp":0,"renewable":false},
-    {"id":"utility-control-01","spirit":"control","bucket":"STANDOUT","cost":24,"result":{"id":"exposure:camera","count":1},"maxUses":1,"xp":0,"renewable":false},
-    {"id":"utility-control-02","spirit":"control","bucket":"SUPPLY","cost":6,"result":{"id":"exposure:black_and_white_film","count":1},"maxUses":4,"xp":0,"renewable":false},
     {"id":"utility-control-03","spirit":"control","bucket":"EQUIPMENT","cost":8,"result":{"id":"create:wrench","count":1},"maxUses":2,"xp":0,"renewable":false},
     {"id":"utility-control-04","spirit":"control","bucket":"SUPPLY","cost":8,"result":{"id":"create:andesite_funnel","count":2},"maxUses":4,"xp":0,"renewable":false},
     {"id":"utility-control-05","spirit":"control","bucket":"EQUIPMENT","cost":6,"result":{"id":"create:depot","count":2},"maxUses":2,"xp":0,"renewable":false}
@@ -3792,8 +3790,6 @@
     {"item":"farmersdelight:rich_soil","units":128,"scope":"SPIRIT_SALES"},
     {"item":"minecraft:composter","units":48,"scope":"SPIRIT_SALES"},
     {"item":"minecraft:flower_pot","units":384,"scope":"SPIRIT_SALES"},
-    {"item":"exposure:camera","units":16,"scope":"SPIRIT_SALES"},
-    {"item":"exposure:black_and_white_film","units":128,"scope":"SPIRIT_SALES"},
     {"item":"create:wrench","units":32,"scope":"SPIRIT_SALES"},
     {"item":"create:andesite_funnel","units":128,"scope":"SPIRIT_SALES"},
     {"item":"create:depot","units":64,"scope":"SPIRIT_SALES"},

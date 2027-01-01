@@ -98,7 +98,7 @@ public final class LocalMarketScreen extends Screen {
             refreshResults();
             return;
         }
-        search = new EditBox(font, left + 8, top + 25, Math.max(20, panelWidth - 16), 20,
+        search = new EditBox(font, left + 8, top + 27, Math.max(20, panelWidth - 16), 16,
                 Component.translatable("screen.spirit_shard_trading.local_market.search"));
         search.setMaxLength(MAX_SEARCH_LENGTH);
         search.setHint(Component.translatable("screen.spirit_shard_trading.local_market.search"));
@@ -158,13 +158,20 @@ public final class LocalMarketScreen extends Screen {
             super.render(graphics, mouseX, mouseY, partialTick);
             return;
         }
-        graphics.drawString(font, title, left + 8, top + 8, 0xfff3e5c7, false);
+        Component heading = Component.translatable("screen.spirit_shard_trading.local_market.range", title, (int) LocalMarket.RANGE);
+        graphics.drawString(font, heading, left + 8, top + 4, 0xfff3e5c7, false);
+        Component hint = Component.translatable("screen.spirit_shard_trading.local_market.hint");
+        graphics.drawString(font, clipped(hint.getString(), panelWidth - 16), left + 8, top + 15, 0xffb9d9d1, false);
         Component status = stale
                 ? Component.translatable("screen.spirit_shard_trading.local_market.stale")
                 : omitted ? Component.translatable("screen.spirit_shard_trading.local_market.limited", visible.size())
                 : Component.translatable("screen.spirit_shard_trading.local_market.count", visible.size());
-        graphics.drawString(font, status, left + panelWidth - 8 - font.width(status), top + 8,
-                stale ? 0xffffc779 : 0xffb9c6c5, false);
+        int available = panelWidth - 24 - font.width(heading);
+        if (available > 16) {
+            String label = clipped(status.getString(), available);
+            graphics.drawString(font, label, left + panelWidth - 8 - font.width(label), top + 4,
+                    stale ? 0xffffc779 : 0xffb9c6c5, false);
+        }
         if (loading || visible.isEmpty()) {
             String key = loading ? "loading" : rows.isEmpty() ? "empty" : "no_matches";
             graphics.drawCenteredString(font, Component.translatable("screen.spirit_shard_trading.local_market." + key),
@@ -226,8 +233,10 @@ public final class LocalMarketScreen extends Screen {
         private final LocalMarket.Row row;
 
         private OfferButton(int x, int y, int width, int height, LocalMarket.Row row) {
-            super(x, y, width, height, Component.literal(row.payment() + " → " + row.result()
-                    + " · " + row.merchantName()));
+            super(x, y, width, height, Component.translatable("screen.spirit_shard_trading.local_market.get", row.result())
+                    .append(" · ").append(Component.translatable("screen.spirit_shard_trading.local_market.pay", row.payment()))
+                    .append(" · " + row.merchantName() + " · ")
+                    .append(Component.translatable("screen.spirit_shard_trading.local_market.hint")));
             this.row = row;
         }
 
@@ -244,7 +253,8 @@ public final class LocalMarketScreen extends Screen {
             int contentWidth = Math.max(20, w - 72);
             graphics.renderItem(row.resultStack(), x + 4, y + 2);
             graphics.renderItemDecorations(font, row.resultStack(), x + 4, y + 2);
-            graphics.drawString(font, clipped(row.result(), contentWidth - 23), x + 24, y + 6, 0xfff3eee1, false);
+            String result = Component.translatable("screen.spirit_shard_trading.local_market.get", row.result()).getString();
+            graphics.drawString(font, clipped(result, contentWidth - 24), x + 24, y + 6, 0xffaaf0ca, false);
             graphics.renderItem(row.costA(), x + 4, y + 20);
             graphics.renderItemDecorations(font, row.costA(), x + 4, y + 20);
             int labelX = x + 24;
@@ -253,8 +263,9 @@ public final class LocalMarketScreen extends Screen {
                 graphics.renderItemDecorations(font, row.costB(), x + 21, y + 20);
                 labelX = x + 42;
             }
-            graphics.drawString(font, clipped(row.payment(), contentWidth - (labelX - x)),
-                    labelX, y + 24, 0xffd2dedb, false);
+            String payment = Component.translatable("screen.spirit_shard_trading.local_market.pay", row.payment()).getString();
+            graphics.drawString(font, clipped(payment, contentWidth - (labelX - x)),
+                    labelX, y + 24, 0xffffd391, false);
             String merchant = row.merchantName() + " @ " + row.x() + ", " + row.y() + ", " + row.z();
             graphics.drawString(font, clipped(merchant, contentWidth - 8), x + 4, y + 37, 0xffabc2bc, false);
             String stock = Component.translatable("screen.spirit_shard_trading.local_market.stock",
@@ -278,7 +289,15 @@ public final class LocalMarketScreen extends Screen {
                 graphics.renderTooltip(font, stack, mouseX, mouseY);
                 return;
             }
-            if (localY >= 36 && localX < getWidth() - 64) {
+            if (localX >= getWidth() - 64) {
+                graphics.renderTooltip(font, Component.translatable("screen.spirit_shard_trading.local_market.hint"), mouseX, mouseY);
+            } else if (localY < 36) {
+                boolean pay = localY >= 19;
+                Component text = Component.translatable("screen.spirit_shard_trading.local_market." + (pay ? "pay" : "get"),
+                        pay ? row.payment() : row.result());
+                int labelOffset = pay && !row.costB().isEmpty() ? 42 : 24;
+                if (font.width(text) > getWidth() - 72 - labelOffset) graphics.renderTooltip(font, text, mouseX, mouseY);
+            } else {
                 graphics.renderTooltip(font, List.of(
                         Component.literal(row.merchantName() + " @ " + row.x() + ", " + row.y() + ", " + row.z()),
                         Component.translatable("screen.spirit_shard_trading.local_market.stock", row.usesRemaining())),

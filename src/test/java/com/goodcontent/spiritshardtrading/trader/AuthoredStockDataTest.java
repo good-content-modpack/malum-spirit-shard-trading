@@ -133,12 +133,14 @@ final class AuthoredStockDataTest {
         assertEquals(0,loaded.remaining("create:millstone"));
         assertEquals(2,loaded.remaining("minecraft:milk_bucket"));
         assertEquals(0,loaded.remaining("minecraft:diamond"));
-        assertEquals(16,loaded.remaining("exposure:camera"));
-        assertTrue(loaded.recordPurchase("exposure:camera",16));
+        assertEquals(0,loaded.remaining("exposure:camera"));
+        assertEquals(32,loaded.remaining("create:wrench"));
+        assertTrue(loaded.recordPurchase("create:wrench",32));
         var saved = loaded.save(new CompoundTag());
         saved.getCompound("stock").remove("create:mechanical_pump");
         var next = AuthoredStockData.load(saved);
         assertEquals(0,next.remaining("exposure:camera"));
+        assertEquals(0,next.remaining("create:wrench"));
         assertEquals(0,next.remaining("create:mechanical_pump"));
         assertEquals(2,next.remaining("minecraft:milk_bucket"));
     }
