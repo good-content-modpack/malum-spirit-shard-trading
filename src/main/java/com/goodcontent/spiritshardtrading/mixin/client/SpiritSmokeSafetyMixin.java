@@ -21,8 +21,13 @@ public abstract class SpiritSmokeSafetyMixin {
     @Inject(method = "<init>", at = @At("RETURN"), remap = false)
     private void betterSpiritCommerce$rememberSource(CallbackInfo ci) {
         var level = Minecraft.getInstance().level;
-        betterSpiritCommerce$harmless = level != null && level.hasChunkAt(startPos)
-                && level.getBlockState(startPos).getBlock() instanceof SpiritCampfireBlock;
+        if (level == null || !level.hasChunkAt(startPos)) return;
+        // SmokeLocations tries the open outlet above the emitter before its own block.
+        // Never look through a second emitter, solid block or chimney outlet.
+        var outlet = level.getBlockState(startPos);
+        var source = outlet.isAir() ? level.getBlockState(startPos.below()) : outlet;
+        betterSpiritCommerce$harmless = source.getBlock() instanceof SpiritCampfireBlock
+                && source.getValue(SpiritCampfireBlock.LIT);
     }
     // The verified upstream versions each have exactly one exposure-packet sender. Reject
     // an update retaining both names: cancelling only one could leave spirit smoke harmful.

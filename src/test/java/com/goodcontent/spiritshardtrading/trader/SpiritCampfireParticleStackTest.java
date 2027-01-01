@@ -41,7 +41,9 @@ final class SpiritCampfireParticleStackTest {
     @Test void optionalSmokeSafetyTargetsAndWindContractsExist() throws Exception {
         var smoke = nativeClass("com/endertech/minecraft/mods/adchimneys/particles/AbstractSmokeParticle$Instance");
         assertTrue(smoke.fields.stream().anyMatch(f -> f.name.equals("startPos") && f.desc.equals("Lnet/minecraft/core/BlockPos;")));
-        assertTrue(smoke.methods.stream().anyMatch(m -> m.name.equals("updatePoisonEffect") && m.desc.equals("()V")));
+        assertTrue(smoke.methods.stream().anyMatch(m -> m.name.equals("updateSmokeInhalation") && m.desc.equals("()V")));
+        assertEquals(1, smoke.methods.stream().filter(m -> m.name.equals("updatePoisonEffect")
+                || m.name.equals("updateSmokeInhalation")).count(), "Mixin must intercept exactly one exposure path");
         boolean ownWind = false;
         for (var method : smoke.methods) for (var instruction : method.instructions) {
             if (instruction instanceof MethodInsnNode call && call.owner.equals("com/endertech/minecraft/forge/world/IWind")
@@ -81,6 +83,9 @@ final class SpiritCampfireParticleStackTest {
         assertFalse(tick.contains("applyWindForce"));
         String mixin = Files.readString(Path.of("src/main/java/com/goodcontent/spiritshardtrading/mixin/client/SpiritSmokeSafetyMixin.java"));
         assertTrue(mixin.contains("instanceof SpiritCampfireBlock"));
+        assertTrue(mixin.contains("outlet.isAir() ? level.getBlockState(startPos.below()) : outlet"));
+        assertTrue(mixin.contains("source.getValue(SpiritCampfireBlock.LIT)"));
+        assertTrue(mixin.contains("\"updateSmokeInhalation\""));
         assertTrue(mixin.contains("if (betterSpiritCommerce$harmless) ci.cancel()"));
         for (var kind : com.goodcontent.spiritshardtrading.spirit.SpiritKind.values()) {
             String name = kind.id() + "_campfire";
